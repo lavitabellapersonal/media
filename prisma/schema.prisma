@@ -1,0 +1,177 @@
+// Prisma schema · v0.2 initial
+// 纪律：严禁手写 SQL；所有变更通过 `npx prisma migrate dev --name <desc>` 生成迁移
+
+generator client {
+  provider = "prisma-client-js"
+  // output 路径走 @prisma/client 默认（node_modules/.prisma/client）
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// Enums
+// ============================================================
+
+enum PostStatus {
+  brief // 选题已确认，未生成
+  draft // 初稿（AI 已生成，在编辑器）
+  polishing // 去 AI 味调整中
+  ready // 预览通过，待发布
+  published // 已发布
+  archived // 归档
+}
+
+enum Skeleton {
+  hpss_i        @map("hpss-i") // 钩子-痛点-故事-方案-互动
+  list // 清单流
+  anti_tutorial @map("anti-tutorial") // 避坑流
+  case_study    @map("case-study") // 复盘流
+}
+
+// ============================================================
+// Models
+// ============================================================
+
+/// Phase 3 · 登录用户（一个用户 owns 多个小红书 Account 人设）
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  passwordHash String
+  displayName  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  accounts Account[]
+
+  @@index([username])
+}
+
+model Account {
+  id          String   @id @default(cuid())
+  name        String // 展示名，如"奇哥讲AI"
+  slogan      String
+  positioning String // 一句话定位
+  audience    String // 目标受众
+  voice       String // 语调/风格
+  niches      String[] // 主打话题方向
+  avoidList   String[] // 雷区
+  goals       String // 阶段目标
+  isDefault   Boolean  @default(false) // 顶栏默认选中的账号
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  /// Phase 3: 归属用户
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  posts               Post[]
+  insights            DailyInsight[]
+  snapshots           MetricsSnapshot[]
+  bannedWordsOverride BannedWordsOverride?
+
+  @@index([isDefault])
+  @@index([userId])
+  @@index([userId, isDefault])
+}
+
+model Post {
+  id        String  @id // 保留 "post-XX" 格式，或 cuid()
+  accountId String
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  title String
+  theme String // 图卡主题 id: warm-minimal / dark-tech / ...
+  body  String   @db.Text // 小红书正文
+  tags  String[] // 标签
+  info  String? // 笔记辅助信息
+
+  status      PostStatus @default(draft)
+  skeleton    Skeleton?
+  publishedAt DateTime?
+  postNotes   String? // 用户主观复盘
+  buildsOn    String? // 延续的 post id
+  aigcLabeled Boolean    @default(false) // 是否标识为 AI 合成
+
+  // 复杂嵌套结构用 JSON（CardData[] / Brief / SelfCheck / CriticResult）
+  cards     Json // CardData[]
+  brief     Json? // { topic, angle, points[], audience, skeleton, insights[] }
+  selfCheck Json? // { timeAnchor, numberAnchor, brandAnchor, selfMock, skeletonUsed }
+  critic    Json? // CriticResult（最近一次）
+
+  // 后台数据截图（仍用文件系统，DB 只存索引）
+  screenshotExt       String?
+  screenshotUpdatedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  metrics PostMetrics?
+
+  @@index([accountId, status])
+  @@index([accountId, publishedAt])
+}
+
+model PostMetrics {
+  postId String @id
+  post   Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  // 小红书后台 9 项原始指标
+  impressions     Int? // 曝光
+  views           Int? // 观看
+  coverCtr        Float? // 封面点击率（百分比数值 12.5 = 12.5%）
+  likes           Int? // 点赞
+  comments        Int? // 评论
+  saves           Int? // 收藏
+  follows         Int? // 涨粉
+  shares          Int? // 分享
+  avgWatchSeconds Float? // 人均观看时长（秒）
+
+  source     String? // 'manual' | 'ocr'
+  recordedAt DateTime @default(now())
+}
+
+model BannedWordsOverride {
+  id        String   @id @default(cuid())
+  accountId String?  @unique // null = 全局；非空 = 按账号覆盖
+  account   Account? @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  disabledWords     String[] // 用户禁用的词（不检测）
+  severityOverrides Json // Record<word, severity>
+  customWords       Json // { word, severity }[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// Phase 2.5 · 每日指标快照：用于日差分析
+/// 每个账号每天最多一条；覆盖写（同一天多次导入 = 覆盖）
+model MetricsSnapshot {
+  id        String   @id @default(cuid())
+  accountId String
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  date      String   // YYYY-MM-DD（按本地时区）
+  rows      Json     // 导入时原始归一化 rows：[{postId, title, impressions, likes, saves, comments, shares, follows, views, coverCtr, avgWatchSeconds, ces}]
+  createdAt DateTime @default(now())
+
+  @@unique([accountId, date])
+  @@index([accountId, createdAt])
+}
+
+model DailyInsight {
+  id        String  @id @default(cuid())
+  date      String // YYYY-MM-DD
+  accountId String
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  summary       String   @db.Text // 当期总结
+  topPerformers String[] // post id 列表
+  suggestions   Json // { do: string[], avoid: string[], tryNew: string[] }
+
+  createdAt DateTime @default(now())
+
+  @@unique([date, accountId])
+  @@index([accountId, createdAt])
+}

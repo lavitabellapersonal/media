@@ -1,0 +1,117 @@
+'use client';
+
+import { useState } from 'react';
+import type { CardData, ThemeId } from '@/lib/types';
+import CardRenderer from '@/components/templates/CardRenderer';
+
+/**
+ * 9 图左右滑 carousel（不带手势，用按钮 + 点点切换 —— 在手机屏幕里够用）
+ * 图卡原尺寸 CARD_WIDTH (1080) × CARD_HEIGHT (1440)，按手机 viewport 缩放到 355 宽（375 - 2×10 边距）
+ */
+export function CardCarousel({ cards, theme }: { cards: CardData[]; theme: ThemeId }) {
+  const [idx, setIdx] = useState(0);
+  const total = cards.length;
+
+  if (total === 0) {
+    return (
+      <div style={{ padding: 24, textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>
+        （尚未生成图卡）
+      </div>
+    );
+  }
+
+  const current = cards[idx];
+
+  // CardShell 原尺寸 1080×1440，用 transform scale 缩放到 340×453
+  const scale = CARD_DISPLAY_W / 1080;
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+      <div style={cardArea}>
+        <div style={{
+          transform: `scale(${scale})`,
+          transformOrigin: 'top left',
+          width: 1080,
+          height: 1440,
+        }}>
+          <CardRenderer card={current} theme={theme} />
+        </div>
+      </div>
+
+      {/* 左右切换 + 计数 */}
+      <div style={navRow}>
+        <button
+          style={navBtn}
+          disabled={idx === 0}
+          onClick={() => setIdx(i => Math.max(0, i - 1))}
+        >
+          ←
+        </button>
+        <div style={{ display: 'flex', gap: 6 }}>
+          {cards.map((_, i) => (
+            <button
+              key={i}
+              onClick={() => setIdx(i)}
+              style={{
+                width: i === idx ? 18 : 6,
+                height: 6,
+                borderRadius: 3,
+                background: i === idx ? '#0f172a' : '#cbd5e1',
+                border: 'none',
+                cursor: 'pointer',
+                transition: 'width 120ms',
+              }}
+              aria-label={`第 ${i + 1} 张`}
+            />
+          ))}
+        </div>
+        <button
+          style={navBtn}
+          disabled={idx === total - 1}
+          onClick={() => setIdx(i => Math.min(total - 1, i + 1))}
+        >
+          →
+        </button>
+      </div>
+
+      <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
+        {idx + 1} / {total} · {current.type}
+      </div>
+    </div>
+  );
+}
+
+// CARD_WIDTH=1080, CARD_HEIGHT=1440。小红书图文比例 3:4。
+// 手机屏幕（375 内边缘）展示时，缩放到 340×453（保持比例）
+const CARD_DISPLAY_W = 340;
+const CARD_DISPLAY_H = 453;
+
+const cardArea: React.CSSProperties = {
+  width: CARD_DISPLAY_W,
+  height: CARD_DISPLAY_H,
+  overflow: 'hidden',
+  borderRadius: 12,
+  margin: '12px auto',
+  position: 'relative',
+  // CardRenderer 内部是 1080x1440 绝对尺寸，用 scale 缩放
+  // CardRenderer 渲染时用 CARD_WIDTH/CARD_HEIGHT 画 → 我们把它缩放到 display 尺寸
+};
+
+const navRow: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 14,
+  padding: '6px 0',
+};
+
+const navBtn: React.CSSProperties = {
+  width: 32,
+  height: 32,
+  borderRadius: '50%',
+  border: '1px solid #e2e8f0',
+  background: '#fff',
+  cursor: 'pointer',
+  fontSize: 14,
+  color: '#475569',
+  fontFamily: 'inherit',
+};

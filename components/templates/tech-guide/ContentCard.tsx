@@ -1,0 +1,58 @@
+
+
+import { ContentCardData } from '@/lib/types';
+import { BRAND, THEME_COLORS } from '@/lib/templates';
+import { calcItemScale, clampItems, mapVerticalAlign } from '@/lib/card-utils';
+
+const c = THEME_COLORS['tech-guide'];
+
+export default function ContentCard({ data }: { data: ContentCardData }) {
+  const paragraphs = clampItems(data.paragraphs || [], 8);
+  const { titleSize: paraSize, gap } = calcItemScale(paragraphs.length, 4, 32, 28, 28, { titleSize: data.fontSizes?.bodyFontSize, gapOverride: data.fontSizes?.itemGap });
+
+  return (
+    <div style={{
+      width: 1080, height: 1440, position: 'relative', overflow: 'hidden',
+      display: 'flex', flexDirection: 'column' as const,
+      background: c.bg,
+      fontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif',
+      paddingTop: data.fontSizes?.paddingTop ?? 80,
+      paddingBottom: data.fontSizes?.paddingBottom ?? 160,
+      paddingLeft: 80,
+      paddingRight: 80,
+    }}>
+      {/* Title */}
+      <div style={{
+        fontSize: data.fontSizes?.titleFontSize || 50, fontWeight: 800, color: c.ink,
+        marginBottom: 50, lineHeight: 1.3,
+        paddingBottom: 24,
+        borderBottom: `3px solid ${c.primary}`,
+      }}>
+        {data.title}
+      </div>
+
+      {/* Paragraphs with cyan left border */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap, flex: 1, justifyContent: mapVerticalAlign(data.fontSizes?.verticalAlign) }}>
+        {paragraphs.map((p, i) => (
+          <div key={i} style={{
+            background: c.codeBg,
+            borderLeft: `4px solid ${c.primary}`,
+            borderRadius: '0 12px 12px 0',
+            padding: '24px 32px',
+            fontSize: paraSize, color: c.ink, lineHeight: 1.8, fontWeight: 500,
+          }}>
+            {p}
+          </div>
+        ))}
+      </div>
+
+      {/* Brand footer */}
+      <div style={{
+        position: 'absolute', bottom: 50, right: 80,
+        fontSize: 24, color: c.muted, fontWeight: 600, fontFamily: 'monospace',
+      }}>
+        {BRAND.handle}
+      </div>
+    </div>
+  );
+}
