@@ -4,7 +4,7 @@
   "private": true,
   "description": "小红书内容创作助手 v0.3 · AI Native (Vercel AI SDK + Agent + tRPC + Prisma)",
   "scripts": {
-    "dev": "next dev -p 3002",
+    "dev": "next dev -p 3003",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

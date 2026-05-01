@@ -867,7 +867,7 @@ Phase X3: v3 稳定 → v2 降级为"工具入口"，最终下线
 
 | 项 | v2 | v3 | 共存 / 替代 |
 |---|---|---|---|
-| 端口 | 3001 | **3002** | 共存 |
+| 端口 | 3001 | **3003** | 共存 |
 | DB | xhs_v2 | **同一 DB**，v3 加新表 | 共享 |
 | User/Account/Post 等核心表 | ✅ | 直接读 | 共享，schema 不动 |
 | BannedWords / Metrics / Snapshot | ✅ | 直接读 | 共享 |
@@ -890,7 +890,7 @@ Phase X3: v3 稳定 → v2 降级为"工具入口"，最终下线
 ### ⚖️ 取舍
 
 - 共享 DB 意味着 v2 / v3 schema 必须严格兼容。**铁律：v3 不改 v2 已有字段，只 ADD。**
-- 用户混乱风险：用户可能搞不清 3001 和 3002 的关系。**v3 顶栏放一个"工具模式 →"链接，而不是用户自己背 URL。**
+- 用户混乱风险：用户可能搞不清 3001 和 3003 的关系。**v3 顶栏放一个"工具模式 →"链接，而不是用户自己背 URL。**
 
 ---
 
@@ -947,7 +947,7 @@ Agent → markPublished
 
 | 类 | 内容 |
 |---|---|
-| **基础设施** | Next.js 16 项目骨架（端口 3002，共享 v2 DB，复用 v2 auth middleware） |
+| **基础设施** | Next.js 16 项目骨架（端口 **3003**，共享 v2 DB，复用 v2 auth middleware） |
 | | Vercel AI SDK + GigaCoder Responses 协议适配 |
 | | pgvector 扩展 + Phase A 需要的 5 张新表 |
 | | 30 篇历史 post backfill embedding |
@@ -1043,14 +1043,14 @@ runtime:    Node.js 24 + Next.js 16 + React 19 + TypeScript 5
 db:         PostgreSQL 18 + Prisma 6 + pgvector
 api:        tRPC 11 + Zod 4
 auth:       共享 v2 的 xhs_session cookie + middleware
-port:       3002（v2 在 3001）
+port:       3003（v2 在 3001，v0.1 在 3000）
 
-# v3 新增（最终）
+# v3 新增（最终，2026-05-02 Day 1 验证后定）
 agent_sdk:  Vercel AI SDK (ai npm) + @ai-sdk/openai
-llm:        GigaCoder (OpenAI Responses 兼容) - gpt-5.4 主，
-            mini 用于轻任务（标题、摘要）
-embedding:  GigaCoder /embeddings 端点（Phase A Day 1 验证）
-            fallback: OpenAI text-embedding-3-small 直 key
+llm:        GigaCoder /v1/chat/completions - **gpt-5.5 主力**
+            （gpt-5.4 单次 122s 已废弃；gpt-5.5 单次 3s）
+embedding:  ❌ GigaCoder 不提供 → Phase A 跳过；
+            Phase B 时按需补 OpenAI 直 key（年成本 < $1）
 observ:     ❌ 不上 Langfuse；用自有 AgentRun + AgentStep 表
             + /admin/runs/[id] 简单 timeline viewer
 queue:      复用 v2 的 node-cron（够用，3 用户体量不需要 BullMQ）
