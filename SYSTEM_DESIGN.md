@@ -729,39 +729,70 @@ export const COST_LIMITS = {
 
 少了任何一个，调试都会变成猜。
 
-### ✏️ v3 应用：Langfuse self-host + 自有 trace 表
+### ✏️ v3 应用：自有 trace 表 + 简单 viewer 页（**砍掉 Langfuse**）
 
-**架构**：双轨并行
-- 自有 `AgentRun + AgentStep` 表（产品功能依赖，必须有）
-- Langfuse 做开发期 deep trace（开关式，生产可关）
+**决策（2026-05-01 user confirm）**：3 用户体量上 Langfuse 是 overkill（要起 Postgres + ClickHouse + Web 三个服务的 docker stack）。**v3 前 6 个月不用 Langfuse**。
 
-工具：[Langfuse](https://langfuse.com/) 是开源 LLM observability 工具，self-host docker compose 即可。它给：
-- 每次 LLM 调用的完整 prompt + response 
-- 多轮 conversation 的 timeline 视图
-- 评分 + 反馈聚合
-- A/B 实验 dashboard
+**架构**：单轨自有方案
 
-集成方式：在 Vercel AI SDK 的 `experimental_telemetry` hook 里把 trace 推 Langfuse。
+```
+Agent 跑步 → 写 AgentRun + AgentStep（已有 schema，第 3 章）
+              ↓
+        每一步 input/output/tokens/ms 全落库
+              ↓
+   /admin/runs       → 列出最近 N 个 run
+   /admin/runs/[id]  → timeline 视图（thought / tool / result）
+                      点开任意步看完整 input/output JSON
+                      支持 replay：把 input 重发给 LLM 看现在结果
+```
 
-### 调试 workflow
+5 类可观测信号在自有方案里的覆盖：
+
+| 信号 | 自有方案 | 覆盖度 |
+|---|---|---|
+| Trace | AgentRun → AgentStep[] timeline | ✅ |
+| Metrics | step.tokens / step.ms 聚合 SQL 即可 | ✅ |
+| Logs | step.input / step.output JSON | ✅ |
+| Replay | 读 step.input 重发给 LLM | ✅ |
+| Eval | 自己写脚本跑测试集对照输出 | ✅（手动） |
+
+省掉的：
+- Docker compose 维护
+- 3 个服务的运维负担
+- Langfuse SDK 学习成本
+
+代价（小）：
+- timeline UI 自己写（半天工作量）
+- 跨 run 聚合分析自己写 SQL
+
+### 调试 workflow（用自有 viewer）
 
 ```
 用户报问题："agent 给我推荐了一个跟我账号无关的选题"
   ↓
-开发者打开 Langfuse → 找到对应 AgentRun
+开发者打开 /admin/runs → 找对应 AgentRun（按 user + 时间过滤）
   ↓
-看 trace：发现 agent 第 2 步调了 listRecentPosts，
-但 limit=5，错过了用户真实 TOP 笔记 post-33
+点进 /admin/runs/[id] → timeline 看到 step 2 调 listRecentPosts，
+limit=5，错过 TOP 笔记 post-33
   ↓
-看 system prompt：发现"参考最近 5 篇"写死了
+点 step 2 详情，看 input/output 完整 JSON
   ↓
-fix: 改为按 CES 排序后取 top 3 + 最近 5 篇（去重）
+fix: 改 prompt 或 tool description
+  ↓
+点"重跑该 run" 按钮验证修复
 ```
+
+### 何时再上 Langfuse？
+
+3 个触发条件之一发生时再考虑：
+- 用户 > 20 人
+- Phase D 大量做 prompt A/B test 时
+- 要做团队协作（多人 review trace）
 
 ### ⚖️ 取舍
 
-- Langfuse self-host 维护成本：1 个 docker container；可以接受。
-- 只用自有表 → 够用但调试体验差；只用 Langfuse → 产品逻辑没法依赖。**v3 双轨。**
+- **取舍考量**：可观测能力没打折，只是 UI 朴素；A/B 实验 / 评分聚合等高级特性留待后期
+- **隐性收益**：trace 数据完全在我们 DB 里，schema 我们说了算，未来切任何 observability 工具都能导出
 
 ---
 
@@ -863,9 +894,9 @@ Phase X3: v3 稳定 → v2 降级为"工具入口"，最终下线
 
 ---
 
-## 第 12 章：Phase 划分——5 步走的 12-16 周计划
+## 第 12 章：Phase 划分——5 步走的 12-14 周计划
 
-### 🎓 方法论：分阶段的原则
+### 🎓 方法论：分阶段的原则 + Walking Skeleton
 
 每个 Phase 都要满足：
 1. **独立可用**：跑完即可上线给用户用
@@ -873,33 +904,78 @@ Phase X3: v3 稳定 → v2 降级为"工具入口"，最终下线
 3. **可回滚**：出问题不影响 v2 在用的功能
 4. **递增价值**：每个 Phase 都解决一个真用户痛点
 
+**额外加上 AI Harness Engineering 核心信条**：
+
+> **Phase A 必须是 walking skeleton：端到端最小闭环，而非纵向某个组件做透。**
+> 这样所有集成风险（tool 协议、agent loop、记忆、UI、安全）在 Phase A **全部暴露**，
+> 后续 Phase 只是往上加层，不会返工。
+
 ### ✏️ v3 应用：5 个 Phase
 
-#### Phase A · 基础设施 + 第一个 Agent (3 周)
+#### Phase A · Walking Skeleton：端到端最小闭环 (2.5-3 周)
 
-**目标**：tool registry 跑通；端到端能用 agent 写一篇笔记。
+**目标**：用户在 `/agent` 一句话，agent 跑完整链路（选题 → 写 → 图卡 → 发布物料 zip），3 个停顿点确认。
+
+**Demo 场景**（验收时跑通）：
+```
+User: "看看我最近表现，写一篇延续 post-33 风格的笔记"
+
+[Stop 1: 选题确认]
+Agent (调 listRecentPublishedPosts + accountStats + findSimilarPosts)
+     → 给 3 个候选选题，每个含 topic / angle / 选用理由 / 预测强度
+User → 选 #1
+Agent → 创建 brief
+
+[自动跑] generatePost → runCritic → 自动 applyDiff（达阈值跳出）
+
+[Stop 2: 内容/图卡确认]
+Agent → 展示完整草稿 + 图卡文案 + 标签
+User → "标题再夸张点" / 或 "OK"
+Agent → (如需) 微调
+
+[自动跑] selectTheme + renderCards + packageZip
+
+[Stop 3: 发布物料确认]
+Agent → 给出 zip 下载链接 + 发布指引 + 打开 Finder
+User → 自己去小红书发 → 回来点 "我已发布"
+Agent → markPublished
+
+→ 端到端 8-15 分钟（含用户决策时间）
+```
+
+**交付清单**：
+
+| 类 | 内容 |
+|---|---|
+| **基础设施** | Next.js 16 项目骨架（端口 3002，共享 v2 DB，复用 v2 auth middleware） |
+| | Vercel AI SDK + GigaCoder Responses 协议适配 |
+| | pgvector 扩展 + Phase A 需要的 5 张新表 |
+| | 30 篇历史 post backfill embedding |
+| **Tool Registry** | ~15 个 tools（绝大多数包 v2 已有 tRPC procedure）：<br>查询: `listRecentPublishedPosts` / `accountStats` / `getDailyInsight` / `findSimilarPosts` / `getPost`<br>写作: `createBrief` / `generatePost` / `runCritic` / `applyCriticDiff` / `updatePostField`<br>渲染发布: `selectTheme` / `renderCards` / `packageZip` / `markPublished`<br>用户交互: `askUserToConfirm` |
+| **Agent** | `ContentAgent`（端到端，maxSteps=8，3 个停顿点：选题/内容/发布）<br>**实现拆成 3 个子 agent 串联**：TopicAgent → WriteAgent → PublishPrepAgent，每段独立可调 |
+| **UI** | `/agent` 单聊天框 + 右侧 trace 流 + 工件抽屉<br>`/admin/runs` + `/admin/runs/[id]` simple viewer |
+| **安全** | maxSteps=8 / maxTokens=30k / maxMs=120s / maxCost=$0.50 per run<br>HIGH_RISK_TOOLS gate (`markPublished` 必须最近 5 步内有 user confirm) |
+
+**关键风险（Day 1 必须前置验证）**：
+
+| 风险 | Day 1 验证方式 |
+|---|---|
+| GigaCoder 不支持 Responses tools 字段 | 写 5 行 curl，发 `tools: [{type:'function', ...}]` 看返回 |
+| GigaCoder 不提供 embeddings endpoint | 同上，发 `/embeddings` 看是否 200 |
+| 不通则立即调整方案，不要赌！|
+
+**验收**：weiqi 在 /agent 跑完上述 demo 拿到可发布 zip。
+
+#### Phase B · 记忆深化 + 个性化 (2 周)
+
+**目标**：agent 知道"这个用户偏好什么"。Phase A 已建好 embedding 基础（30 篇 backfill 已做、findSimilarPosts tool 已上），Phase B 把它们用透。
 
 交付：
-- `system-v3/` 项目骨架（Next.js 16 + tRPC + Vercel AI SDK + 共享 v2 DB）
-- 端口 3002；middleware 复用 v2 auth cookie
-- pgvector 扩展 + 5 张新表（AgentRun / AgentStep / PostEmbedding / UserPreference / FeedbackEvent）
-- Tool registry 包 v2 的 ~25 个 tRPC procedure
-- 第一个 agent: **ContentAgent**（写完整笔记，3 个停顿点）
-- `/agent` 主对话 UI + 实时 trace + 工件抽屉
-
-验收：weiqi 在 /agent 说"帮我写一篇 Excel 提效模板的笔记"→ agent 自己跑选题→生成→critic→图卡，3 次停顿确认，10 分钟内拿到可发布草稿。
-
-#### Phase B · 记忆 + 个性化 (3 周)
-
-**目标**：agent 知道"这个用户偏好什么"。
-
-交付：
-- 全部历史 Post 批量 embed（30 篇 backfill）
-- 新写 post 自动 embed
-- `findSimilarPosts` tool 工作
-- `recallUserPreference` tool 工作
-- WeeklyPreferenceConsolidationAgent（聚合 critic reject 模式）
-- ContentAgent 升级：写新稿前自动检索 TOP 3 + 注入 prompt
+- 新写 post 自动 embed（DB hook / Prisma middleware）
+- 升级 `findSimilarPosts` 多策略（语义最近 / TOP CES 加权 / niches 过滤）
+- `recallUserPreference` tool
+- WeeklyPreferenceConsolidationAgent（每周日聚合 FeedbackEvent → 写 UserPreference）
+- ContentAgent 升级：写新稿前自动检索 TOP 3 注入 prompt + critic 跑前注入 user reject 模式
 
 验收：
 - 写第二篇相同主题笔记，agent 主动说"我看你 post-33 这个角度成功，这次延续"
@@ -948,14 +1024,14 @@ Phase X3: v3 稳定 → v2 降级为"工具入口"，最终下线
 ### 时间线
 
 ```
-Week 1-3   Phase A 基础 + 第一个 agent
-Week 4-6   Phase B 记忆
-Week 7-8   Phase C 主动
-Week 9-10  Phase D 学习
-Week 11+   Phase E 按需
+Week 1-3   Phase A · Walking Skeleton 端到端最小闭环
+Week 4-5   Phase B · 记忆深化（在 A 基础上加层）
+Week 6-7   Phase C · 主动 agent
+Week 8-9   Phase D · 学习闭环
+Week 10+   Phase E · 多模态 / 高级（按需）
 ```
 
-约 **10-12 周**到完整 AI Native 体验。
+约 **9-11 周**到完整 AI Native 体验。
 
 ---
 
@@ -967,13 +1043,16 @@ runtime:    Node.js 24 + Next.js 16 + React 19 + TypeScript 5
 db:         PostgreSQL 18 + Prisma 6 + pgvector
 api:        tRPC 11 + Zod 4
 auth:       共享 v2 的 xhs_session cookie + middleware
+port:       3002（v2 在 3001）
 
-# v3 新增
+# v3 新增（最终）
 agent_sdk:  Vercel AI SDK (ai npm) + @ai-sdk/openai
 llm:        GigaCoder (OpenAI Responses 兼容) - gpt-5.4 主，
             mini 用于轻任务（标题、摘要）
-embedding:  OpenAI text-embedding-3-small via GigaCoder（待 confirm）
-observ:     Langfuse self-hosted (docker)
+embedding:  GigaCoder /embeddings 端点（Phase A Day 1 验证）
+            fallback: OpenAI text-embedding-3-small 直 key
+observ:     ❌ 不上 Langfuse；用自有 AgentRun + AgentStep 表
+            + /admin/runs/[id] 简单 timeline viewer
 queue:      复用 v2 的 node-cron（够用，3 用户体量不需要 BullMQ）
 ```
 
@@ -1008,17 +1087,18 @@ async function init() {
 | Agent loop 偶发死循环 | 低 | 中 | maxSteps + maxTokens + maxMs 三重限 |
 | pgvector 1536 维查询慢 | 低 | 低 | 30 篇 post 体量足够小，HNSW index 即可 |
 | 用户混乱 v2/v3 关系 | 中 | 中 | UI 引导清晰 + 文档 |
-| Langfuse 维护负担 | 低 | 低 | docker compose 一行起来；坏了不影响产品 |
+| ContentAgent 编排太复杂调不动 | 中 | 中 | 拆 3 段子 agent（Topic/Write/PublishPrep）独立可调 |
+| Phase A scope 过大延期 | 中 | 中 | 12 个工作日切片，每天验收点；超 Day 8 仍未跑通核心则砍 publish-prep 段 |
 
 ---
 
-## 附录 D · 你接下来要决定的几个最后问题
+## 附录 D · 最后 3 个技术决定（已 lock，2026-05-01）
 
-完成本设计之前还有 **3 个具体技术决定**需要你拍板：
-
-1. **Embedding 服务**：用 GigaCoder 的 embedding endpoint（如果支持）还是 OpenAI 直 key？
-2. **Langfuse 部署**：本地 docker self-host，OK 吗？(成本 0)
-3. **第一个 demo 场景**：Phase A 验收时，你最想看到 agent 能跑通哪个具体例子？（决定我 Phase A 优先做哪些 tool）
+| 决定项 | v3 选择 |
+|---|---|
+| Embedding 服务 | ✅ **GigaCoder `/embeddings`**（Phase A Day 1 验证，不通则 fallback OpenAI 直 key） |
+| 可观测性 | ✅ **不上 Langfuse**，用自有 AgentRun + AgentStep 表 + 简单 viewer 页 |
+| Phase A 焦点 | ✅ **Walking Skeleton 端到端最小闭环**（选题 → 写 → 图卡 → 发布物料 zip） |
 
 完整设计就到这。这份文档我们会持续迭代——任何章节你觉得偏了，告诉我重写。
 
