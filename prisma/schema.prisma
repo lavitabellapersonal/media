@@ -44,7 +44,10 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  accounts Account[]
+  accounts        Account[]
+  agentRuns       AgentRun[]
+  preferences     UserPreference[]
+  feedbackEvents  FeedbackEvent[]
 
   @@index([username])
 }
@@ -174,4 +177,139 @@ model DailyInsight {
 
   @@unique([date, accountId])
   @@index([accountId, createdAt])
+}
+
+// ============================================================
+// v3 Phase A · Agent 运行时（情节记忆 + 反馈 + 偏好）
+// 注：embedding 表（PostEmbedding）等 Phase B 启用 pgvector 时再加
+// ============================================================
+
+/// 情节记忆：每次 agent 跑了什么、想了什么。一次 user message 触发一个 run。
+model AgentRun {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// 可选：如果该 run 跟某个 Account / Post 有关
+  accountId   String?
+  postId      String?
+
+  /// 用户最初的指令 / 触发原因
+  goal        String   @db.Text
+
+  /// agent 跑哪类任务（'topic' | 'write' | 'publish_prep' | 'orchestrator' | 'misc'）
+  kind        String   @default("orchestrator")
+
+  /// 跑这次用的 system prompt（snapshot，方便日后 replay）
+  systemMsg   String?  @db.Text
+
+  /// 'running' | 'paused_for_user' | 'completed' | 'failed' | 'cancelled'
+  status      String   @default("running")
+
+  /// 暂停时存的 question（kind='paused_for_user' 时有值）
+  pausedQuestion Json?
+
+  /// 最终交付物（zod-validated 段间 hand-off 数据 / 文本回复 / 工件链接）
+  finalAnswer Json?
+
+  /// 失败原因
+  errorMsg    String?  @db.Text
+
+  /// 累计资源消耗
+  totalTokens Int      @default(0)
+  totalMs     Int      @default(0)
+  totalCostUsd Float   @default(0)
+
+  steps       AgentStep[]
+
+  createdAt   DateTime @default(now())
+  endedAt     DateTime?
+
+  @@index([userId, createdAt])
+  @@index([userId, status])
+  @@index([accountId])
+  @@index([postId])
+}
+
+model AgentStep {
+  id        String   @id @default(cuid())
+  runId     String
+  run       AgentRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  /// 单调递增；同一 run 内唯一
+  index     Int
+
+  /// 'thought' | 'tool_call' | 'tool_result' | 'user_input' | 'assistant_text' | 'error'
+  type      String
+
+  /// tool_call / tool_result 时填
+  toolName  String?
+
+  /// 完整输入（tool_call 的 args，user_input 的回复，等）
+  input     Json?
+
+  /// 完整输出
+  output    Json?
+
+  /// LLM call 才有 token / ms
+  tokens    Int      @default(0)
+  ms        Int      @default(0)
+
+  /// 错误时
+  errorMsg  String?  @db.Text
+
+  createdAt DateTime @default(now())
+
+  @@unique([runId, index])
+  @@index([runId])
+  @@index([toolName])
+}
+
+/// 程序记忆：从用户行为里学到的偏好（critic 拒绝模式 / 风格倾向 / 工作流偏好）
+/// Phase A 仅建表 + 写入埋点；Phase B 才在 prompt 里 recall
+model UserPreference {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// 'critic.reject' | 'style.preference' | 'workflow.shortcut' 等
+  scope     String
+
+  /// 具体 key（如 'pattern_首先其次' / 'preferred_skeleton'）
+  key       String
+
+  /// 学到的值（如 { count: 12, severity: 'high', confidence: 0.9 }）
+  value     Json
+
+  /// 这条偏好基于哪些事件得出的（用于回溯 / 撤销）
+  evidence  Json     @default("[]")  // [{eventId, postId, eventAt}]
+
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, scope, key])
+  @@index([userId, scope])
+}
+
+/// 反馈事件：用户对 agent 输出的所有评价（隐式 + 显式）
+/// 是 UserPreference 学习的原料
+model FeedbackEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// 关联的 agent run / step（可选）
+  runId     String?
+  stepId    String?
+
+  /// 'critic_diff_accept' | 'critic_diff_reject' | 'thumb_up' | 'thumb_down'
+  /// | 'undo' | 'rerun_step' | 'manual_edit_distance' | 'tool_skip'
+  kind      String
+
+  /// 任意附加内容
+  payload   Json     @default("{}")
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, kind, createdAt])
+  @@index([runId])
 }
