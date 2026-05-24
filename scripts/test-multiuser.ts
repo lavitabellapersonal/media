@@ -30,6 +30,9 @@ const ADMIN_PASS = process.env.ADMIN_PASS;
 const SECOND_USER = process.env.SECOND_USER;
 const SECOND_PASS = process.env.SECOND_PASS;
 const SKIP_CLEANUP = process.env.SKIP_CLEANUP === 'true';
+// 没提供 SECOND_USER 时，自动创建一个 test_xxx_ 前缀的临时用户跑隔离测试
+// 默认开。设 AUTO_TEST_USER=false 关闭(隔离测试就 skip)
+const AUTO_TEST_USER = process.env.AUTO_TEST_USER !== 'false';
 
 if (!ADMIN_PASS) {
   console.error('❌ 缺少 ADMIN_PASS env (admin 账号密码)');
@@ -206,7 +209,8 @@ async function main() {
   const admin = new UserClient(ADMIN_USER);
   let secondUser: UserClient | null = null;
   const createdInviteCodeIds: string[] = [];
-  const createdTokenIds: string[] = [];
+  // 记 (tokenId, ownerClient) · cleanup 用 owner 自己 revoke (admin 越权会被 FORBIDDEN)
+  const createdTokens: Array<{ id: string; owner: UserClient }> = [];
   let plainTokenForExtensionTest = '';
 
   // ============================================================
@@ -244,10 +248,45 @@ async function main() {
   category('2. 多用户隔离 (Data Isolation)');
   // ============================================================
 
-  if (SECOND_USER && SECOND_PASS) {
-    secondUser = new UserClient(SECOND_USER);
+  let isolationUsername = SECOND_USER ?? '';
+  let isolationPassword = SECOND_PASS ?? '';
+  let autoCreatedInviteIdForIsolation = '';
+  let autoCreatedUser = false;
+
+  if (!SECOND_USER && AUTO_TEST_USER) {
+    // 自动创建临时测试用户
+    await test('[auto] admin 创建 InviteCode 给临时测试用户', async () => {
+      const r = trpcData(await admin.trpcMutation('auth.createInviteCode', {
+        note: `[autotest-isolation ${new Date().toISOString().slice(0, 16)}] revoked at cleanup; user persists, manual cleanup needed`,
+        expiresInDays: 1,
+      })) as { id: string; code: string };
+      autoCreatedInviteIdForIsolation = r.id;
+      const suffix = Math.random().toString(36).slice(2, 8);
+      isolationUsername = `test_iso_${suffix}`;
+      isolationPassword = `Test_${suffix}_${Date.now()}`;
+      // 注册新用户 (auth.register 要求带 account init 字段)
+      const tempClient = new UserClient(isolationUsername);
+      const reg = trpcData(await tempClient.trpcMutation('auth.register', {
+        inviteCode: r.code,
+        username: isolationUsername,
+        password: isolationPassword,
+        displayName: `测试用户 ${suffix}`,
+        account: {
+          name: `[autotest] ${suffix}`,
+          positioning: '自动化测试用账号',
+          niches: ['测试'],
+        },
+      })) as { user?: { id: string; username: string } };
+      assert(reg?.user?.username === isolationUsername, `register 失败: ${JSON.stringify(reg)}`);
+      autoCreatedUser = true;
+      console.log(`${C.dim}     ↳ 临时用户: ${isolationUsername} / 密码: ${isolationPassword.slice(0, 8)}... (跑完留库,清理: DELETE FROM "User" WHERE username='${isolationUsername}')${C.reset}`);
+    });
+  }
+
+  if (isolationUsername && isolationPassword) {
+    secondUser = new UserClient(isolationUsername);
     await test('第二用户登录成功', async () => {
-      const resp = await secondUser!.trpcMutation('auth.login', { username: SECOND_USER, password: SECOND_PASS });
+      const resp = await secondUser!.trpcMutation('auth.login', { username: isolationUsername, password: isolationPassword });
       const data = trpcData(resp);
       assert(data, 'second user login data 应非空');
     });
@@ -255,8 +294,8 @@ async function main() {
     await test('第二用户 auth.me 返回自己(非 admin 应为 false)', async () => {
       const me = trpcData(await secondUser!.trpcQuery('auth.me')) as { username?: string; isAdmin?: boolean } | null;
       assert(me, 'me 应非空');
-      assertEq(me.username, SECOND_USER, 'me.username');
-      assert(me.isAdmin === false || me.isAdmin === undefined, `${SECOND_USER} 不应为 admin`);
+      assertEq(me.username, isolationUsername, 'me.username');
+      assert(me.isAdmin === false || me.isAdmin === undefined, `${isolationUsername} 不应为 admin`);
     });
 
     await test('第二用户 cookie 跟 admin cookie 完全独立', async () => {
@@ -280,10 +319,50 @@ async function main() {
       assert(err, '应返回 error');
       assert(err.includes('FORBIDDEN') || err.includes('UNAUTHORIZED') || err.includes('admin'), `期望 FORBIDDEN, 实际: ${err}`);
     });
+
+    await test('第二用户用错 accountId 切到 admin 的 Account 被拒(IDOR)', async () => {
+      const adminAccounts = trpcData(await admin.trpcQuery('accounts.list')) as Array<{ id: string }>;
+      if (adminAccounts.length === 0) throw new Error('admin 没 account 跳过');
+      // 强行把第二用户的 currentAccountId cookie 设成 admin 的 account id
+      secondUser!.cookies.set('currentAccountId', adminAccounts[0].id);
+      // 调 accountProcedure 应该 FORBIDDEN(accountProcedure 会查 acc.userId !== ctx.userId)
+      const resp = await secondUser!.trpcQuery('posts.list', { limit: 1 });
+      const err = trpcErrorMsg(resp);
+      assert(err, '应返回 error (FORBIDDEN)');
+      assert(err.includes('FORBIDDEN') || err.includes('不属于'), `期望 FORBIDDEN, 实际: ${err}`);
+      // 清掉污染的 cookie
+      secondUser!.cookies.delete('currentAccountId');
+    });
+
+    await test('第二用户 ApiToken 不能用来访问 admin 的数据', async () => {
+      // 第二用户创建一个自己的 ApiToken
+      const tokenResp = trpcData(await secondUser!.trpcMutation('auth.createApiToken', {
+        label: `[autotest-isolation] ${Date.now()}`,
+      })) as { id: string; token: string };
+      createdTokens.push({ id: tokenResp.id, owner: secondUser! });
+      // 用第二用户的 token 调 /api/extension/ping → 应该返回第二用户自己,不是 admin
+      const tc = new UserClient('isolated-token');
+      tc.bearer = tokenResp.token;
+      const resp = await tc.raw('/api/extension/ping', { method: 'POST' });
+      assertEq(resp.status, 200, `ping 应 200, 实际 ${resp.status}`);
+      const data = await resp.json() as { user?: { username?: string } };
+      assertEq(data.user?.username, isolationUsername, `ping.user 应是 ${isolationUsername} (第二用户自己), 实际 ${data.user?.username}`);
+      // ⚠️ 关键:第二用户的 token 不应在 ping 后返回 admin 的 user
+    });
+
+    // 真正的并发:两个用户同时打请求
+    await test('两个用户并发 10 次 auth.me 都返回各自正确身份', async () => {
+      const calls: Promise<{ who: string; got: string | null }>[] = [];
+      for (let i = 0; i < 5; i++) {
+        calls.push(admin.trpcQuery('auth.me').then(r => ({ who: ADMIN_USER, got: (trpcData(r) as { username?: string } | null)?.username ?? null })));
+        calls.push(secondUser!.trpcQuery('auth.me').then(r => ({ who: isolationUsername, got: (trpcData(r) as { username?: string } | null)?.username ?? null })));
+      }
+      const out = await Promise.all(calls);
+      const wrong = out.filter(o => o.got !== o.who);
+      assertEq(wrong.length, 0, `${wrong.length}/${out.length} 个请求返回错的用户(身份串了!): ${JSON.stringify(wrong.slice(0, 3))}`);
+    });
   } else {
-    skip('多用户隔离测试 (cookie / accounts / posts / admin endpoint)', 'SECOND_USER / SECOND_PASS 未提供');
-    skip('第二用户 accounts/posts 独立性', 'SECOND_USER 未提供');
-    skip('第二用户被 admin endpoint 拒绝', 'SECOND_USER 未提供');
+    skip('第二用户隔离测试 (cookie / accounts / admin / IDOR / token / concurrent)', 'SECOND_USER 未提供 且 AUTO_TEST_USER=false');
   }
 
   // ============================================================
@@ -407,13 +486,13 @@ async function main() {
     assert(data?.token, 'createApiToken 应返回 token (一次性显示)');
     assert(data.token.startsWith('xhs_ext_'), `token 应以 xhs_ext_ 前缀, 实际 ${data.token.slice(0, 10)}...`);
     plainTokenForExtensionTest = data.token;
-    createdTokenIds.push(data.id);
+    createdTokens.push({ id: data.id, owner: admin });
   });
 
   await test('admin 能列出 ApiToken (不返回明文)', async () => {
     const list = trpcData(await admin.trpcQuery('auth.listApiTokens')) as Array<{ id: string; label: string; tokenHash?: string }>;
     assert(Array.isArray(list), 'listApiTokens 应是数组');
-    const found = list.find(t => createdTokenIds.includes(t.id));
+    const found = list.find(t => createdTokens.some(ct => ct.id === t.id));
     assert(found, '列表应包含刚创建的 token');
     // 明文 token 不应回传
     assert(!('token' in found), 'list 不应返回明文 token');
@@ -437,12 +516,14 @@ async function main() {
   });
 
   await test('admin revoke ApiToken + revoke 后不能用', async () => {
-    if (createdTokenIds.length === 0) throw new Error('没有可 revoke 的 token');
-    const tokenId = createdTokenIds[createdTokenIds.length - 1];
-    const revokeResp = await admin.trpcMutation('auth.revokeApiToken', { tokenId });
+    const adminToken = createdTokens.find(t => t.owner === admin);
+    if (!adminToken) throw new Error('没有 admin 的 token');
+    const revokeResp = await admin.trpcMutation('auth.revokeApiToken', { tokenId: adminToken.id });
     const revokeData = trpcData(revokeResp) as { ok?: boolean } | null;
     assert(revokeData?.ok, `revoke 调用本身应 ok, 实际 ${JSON.stringify(revokeData)}`);
-    createdTokenIds.pop();
+    // 从待 cleanup 列表移除
+    const idx = createdTokens.findIndex(t => t.id === adminToken.id);
+    if (idx >= 0) createdTokens.splice(idx, 1);
     // 用 revoked token ping 应失败
     const tokenClient = new UserClient('extension');
     tokenClient.bearer = plainTokenForExtensionTest;
@@ -489,7 +570,7 @@ async function main() {
   // Cleanup
   // ============================================================
 
-  if (!SKIP_CLEANUP && (createdInviteCodeIds.length > 0 || createdTokenIds.length > 0)) {
+  if (!SKIP_CLEANUP && (createdInviteCodeIds.length > 0 || createdTokens.length > 0)) {
     category('99. Cleanup');
     // 重新登录(刚登出了)
     await admin.trpcMutation('auth.login', { username: ADMIN_USER, password: ADMIN_PASS });
@@ -499,9 +580,11 @@ async function main() {
         assert(r?.ok, `revoke failed: ${JSON.stringify(r)}`);
       });
     }
-    for (const tokenId of createdTokenIds) {
-      await test(`revoke ApiToken ${tokenId.slice(0, 8)}`, async () => {
-        const r = trpcData(await admin.trpcMutation('auth.revokeApiToken', { tokenId })) as { ok?: boolean } | null;
+    // 每个 token 用各自的 owner session revoke (admin 越权会 FORBIDDEN, 这是正确行为)
+    for (const { id: tokenId, owner } of createdTokens) {
+      const isAdminOwn = owner === admin;
+      await test(`revoke ApiToken ${tokenId.slice(0, 8)} (owner=${isAdminOwn ? ADMIN_USER : owner.username})`, async () => {
+        const r = trpcData(await owner.trpcMutation('auth.revokeApiToken', { tokenId })) as { ok?: boolean } | null;
         assert(r?.ok, `revoke failed: ${JSON.stringify(r)}`);
       });
     }
