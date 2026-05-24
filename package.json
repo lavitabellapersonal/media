@@ -17,7 +17,8 @@
     "db:migrate": "prisma migrate dev",
     "db:migrate:deploy": "prisma migrate deploy",
     "verify:banned": "tsx scripts/verify-banned.ts",
-    "agent:dev": "tsx scripts/dev-run-agent.ts"
+    "agent:dev": "tsx scripts/dev-run-agent.ts",
+    "test:multiuser": "tsx scripts/test-multiuser.ts"
   },
   "dependencies": {
     "@ai-sdk/openai": "^3.0.57",
