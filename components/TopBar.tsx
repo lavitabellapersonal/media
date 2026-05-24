@@ -110,9 +110,26 @@ function UserMenu() {
             <MenuItem href="/help/extension" onClick={() => setOpen(false)}>
               🔌 浏览器插件
             </MenuItem>
-            <MenuItem href="/admin/runs" onClick={() => setOpen(false)}>
-              📊 Agent 运行记录
-            </MenuItem>
+            {/* admin 专属菜单 · 2026-05-25 v13 · 走 trpc.auth.me 返回的 isAdmin */}
+            {u.isAdmin && (
+              <>
+                <div style={{
+                  padding: '4px 12px', fontSize: 10, color: '#94a3b8',
+                  borderTop: '1px solid #f1f5f9', marginTop: 4,
+                }}>
+                  Admin
+                </div>
+                <MenuItem href="/admin/invites" onClick={() => setOpen(false)}>
+                  🔑 邀请码管理
+                </MenuItem>
+                <MenuItem href="/admin/runs" onClick={() => setOpen(false)}>
+                  📊 Agent 运行记录
+                </MenuItem>
+                <MenuItem href="/admin/agent-debug" onClick={() => setOpen(false)}>
+                  🧪 Agent 调试
+                </MenuItem>
+              </>
+            )}
             <button
               onClick={() => { setOpen(false); logoutM.mutate(); }}
               disabled={logoutM.isPending}

@@ -35,14 +35,20 @@ function setSessionCookie(resHeaders: Headers | undefined, userId: string) {
 }
 
 export const authRouter = createTRPCRouter({
-  /** 当前登录用户（未登录返回 null，不抛错）*/
+  /** 当前登录用户（未登录返回 null，不抛错）· 2026-05-25 加 isAdmin 给前端菜单条件渲染 */
   me: publicProcedure.query(async ({ ctx }) => {
     if (!ctx.userId) return null;
     const user = await ctx.prisma.user.findUnique({
       where: { id: ctx.userId },
       select: { id: true, username: true, displayName: true, createdAt: true },
     });
-    return user ?? null;
+    if (!user) return null;
+    const adminUsernames = (process.env.ADMIN_USERNAMES ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const isAdmin = adminUsernames.includes(user.username);
+    return { ...user, isAdmin };
   }),
 
   /** 登录 · 2026-05-24 v13 P0.4 加 5 次失败锁 15 分钟 */
