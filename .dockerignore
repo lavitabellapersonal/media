@@ -1,0 +1,36 @@
+# 2026-05-24 v13 · Docker build context 排除清单
+node_modules
+.next
+.next/cache
+.next/dev
+.git
+.github
+.vscode
+.idea
+.claude
+*.log
+/tmp
+/public/video/*
+/public/audio/*
+/public/image2/*
+/public/uploads/*
+# 保留 public/ 顶层(模板文件 + 公开静态资源)· 排除用户生成内容(部署时 OSS 抓)
+xhs-posts
+v3-publish
+
+# 测试 / 调试脚本(运行时不需要 · 节省镜像)
+scripts/test-*.ts
+scripts/verify-*.ts
+
+# dev 缓存
+.turbo
+.cache
+
+# 不要把宿主机 .env 进 docker(用 docker-compose env_file 注入)
+.env
+.env.local
+.env.development
+
+# 但 .env.example 保留作为模板参考
+!.env.example
+!.env.production.example

@@ -52,32 +52,51 @@ function scoreVariety(body: string): { score: number; note: string } {
   };
 }
 
-/** 细节具体度：查锚点词出现情况 */
+/** 细节具体度：查锚点词出现情况
+ * 2026-05-20 v10 softer:从「4 锚点 × 2.5 满分」改成「3 个细节得 7 分」· 加第 5 维(口语化语气词)
+ * 设计理念:真人写笔记不一定每篇都齐 4 锚点 · 有 3 个真实细节 + 自然节奏就 OK
+ */
 function scoreDetail(body: string, selfCheckFilled?: number): { score: number; note: string } {
-  // 报告 §3.5：具体时间 / 具体数字 / 具体品牌 / 具体地点 / 自嘲翻车
   const timeHits = body.match(/上?周[一二三四五六日天]|昨[晚天]|今[早天晚]|前天|明天|凌晨|中午|下午|晚上|早上|[一二三四五六七八九十]天前|\d+\s*(天|小时|分钟|周|月|年)(前|后)?|\d{1,2}[点:：]\d{0,2}/g) || [];
   const numberHits = body.match(/\d+[.,]?\d*\s*(元|块|¥|\$|个|次|分钟|小时|倍|%|w|k|KB|MB|GB|字|条|篇|遍|天|周)/g) || [];
-  const brandHits = body.match(/(Mac|MacBook|iPhone|iPad|Win|Windows|Claude|GPT|ChatGPT|Gemini|Cursor|VS Code|Chrome|Safari|Notion|Figma|Bilibili|B站|小红书|微博|知乎|X\.com|Twitter|GitHub|Linux|安卓|iOS)/gi) || [];
-  const placeHits = body.match(/(地铁|咖啡[店厅馆]|公司|家里|公园|办公室|家|工位|[路街市县村])/g) || [];
+  const brandHits = body.match(/(Mac|MacBook|iPhone|iPad|Win|Windows|Claude|GPT|ChatGPT|Gemini|Cursor|VS Code|Chrome|Safari|Notion|Figma|Bilibili|B站|小红书|微博|知乎|X\.com|Twitter|GitHub|Linux|安卓|iOS|腾讯会议|钉钉|飞书|企微|金山|WPS|Office|Word|Excel|PPT|PowerPoint|微信)/gi) || [];
+  const placeHits = body.match(/(地铁|咖啡[店厅馆]|公司|家里|公园|办公室|家|工位|[路街市县村]|出租屋|高铁|机场|酒店|食堂|学校|图书馆|早餐铺|超市|电梯)/g) || [];
+  const mockHit = /搞砸|翻车|蠢|傻|踩坑|傻乎乎|白[忙费搞]|没想到居然|(没|不)想到[居却]?|忘了|点错|删错|手抖|裂开|崩溃|后悔|不该|早知道/.test(body);
+  // 2026-05-20 v10 · 第 5 维:口语化语气词
+  const casualHit = /(真的|悟了|破防|给跪了|我服了|绷不住|绝绝子|笑死|谁懂啊|听劝|真香|一整个|裂开|红温|无语|害|哎|哈哈|对吧|哈|嗯|啊|呢|呗|嘛|哦)/.test(body);
 
   const has = {
     time: timeHits.length > 0,
     number: numberHits.length > 0,
     brand: brandHits.length > 0 || placeHits.length > 0, // 品牌 OR 地点都算
-    mock: /搞砸|翻车|蠢|傻|踩坑|傻乎乎|白[忙费搞]|没想到居然|(没|不)想到[居却]?/.test(body),
+    mock: mockHit,
+    casual: casualHit,
   };
 
   const presentCount = Object.values(has).filter(Boolean).length;
 
-  // 每个锚点 2.5 分
-  let score = presentCount * 2.5;
-  // 如果 AI 自己填了 self_check 字段，再加分
+  // v10 softer 评分:
+  // - 5 个全有 = 10 分(满分)
+  // - 4 个 = 9 分
+  // - 3 个 = 7 分(够用)
+  // - 2 个 = 5 分
+  // - 1 个 = 3 分
+  // - 0 个 = 1 分
+  let score: number;
+  if (presentCount >= 5) score = 10;
+  else if (presentCount === 4) score = 9;
+  else if (presentCount === 3) score = 7;
+  else if (presentCount === 2) score = 5;
+  else if (presentCount === 1) score = 3;
+  else score = 1;
+
+  // self_check 字段填得多再加 0.5(老兼容,不强制)
   if (selfCheckFilled && selfCheckFilled >= 4) score = Math.min(10, score + 0.5);
 
   const missing = Object.entries(has).filter(([, v]) => !v).map(([k]) => k);
   return {
     score: Math.min(10, score),
-    note: `锚点 ${presentCount}/4 (时间:${has.time?'✓':'✗'} 数字:${has.number?'✓':'✗'} 品牌/地点:${has.brand?'✓':'✗'} 翻车:${has.mock?'✓':'✗'})${missing.length ? ` · 缺：${missing.join('、')}` : ''}`,
+    note: `细节 ${presentCount}/5 (时间:${has.time?'✓':'✗'} 数字:${has.number?'✓':'✗'} 品牌:${has.brand?'✓':'✗'} 翻车:${has.mock?'✓':'✗'} 口语:${has.casual?'✓':'✗'})${missing.length ? ` · 缺:${missing.join('、')}` : ''}`,
   };
 }
 
@@ -108,6 +127,74 @@ async function scoreRisk(note: { title: string; body: string; tags: string[]; ca
     score,
     note: `block ${blocks.length} · warn ${warns.length}`,
     highRisk: Array.from(new Set(hits.map(h => h.word))),
+  };
+}
+
+/** 2026-05-16 v1 · 多样性维度
+ * 抽出当前正文开头的 [time/device/place] 三元锚点公式,
+ * 跟近 5 篇 published body 比对,命中相同公式的篇数越多分越低。
+ *
+ * 不是计数(那是 scoreDetail 的活),而是「跟自己历史比是否套路化」。
+ */
+interface AnchorTriple {
+  time?: string;     // 时间 token
+  device?: string;   // 设备/工具 token
+  place?: string;    // 地点 token
+}
+
+function extractAnchorTriple(text: string): AnchorTriple {
+  const time = text.match(/上?周[一二三四五六日天]|昨[晚天]|今[早天晚]|凌晨|中午|下午|晚上|早上|\d{1,2}[点:：]\d{0,2}/)?.[0];
+  const device = text.match(/(MacBook|iPhone|iPad|华为|联想|戴尔|笔记本|Claude|GPT|ChatGPT|Notion|飞书|钉钉|腾讯会议|Excel|PPT|Word|Cursor|VS Code)/i)?.[0];
+  const place = text.match(/(咖啡[店厅馆]|公司|家里|工位|地铁|高铁|食堂|酒店|出差|公园|办公室)/)?.[0];
+  return { time, device, place };
+}
+
+function overlapCount(a: AnchorTriple, b: AnchorTriple): number {
+  let c = 0;
+  // "相同公式" 不要求完全相同 token,只要同类位都填了就算命中(都是 MacBook + 都是某种时间锚点)
+  // 注:这里如果想更严格可以加 string equal 比较,目前用"同类位都有"判套路
+  if (a.time && b.time) c++;
+  if (a.device && b.device) c++;
+  if (a.place && b.place) c++;
+  return c;
+}
+
+function scoreDiversity(
+  body: string,
+  recentBodies: string[],
+): { score: number; note: string } {
+  // 2026-05-20 v10 P0.2 升级:从「只看锚点三元组 slot」改成「调用 sameness-detector」
+  // sameness-detector 含 3 个维度(开头/锚点/结尾)· 更精准
+  // 老逻辑保留作 fallback(< 3 篇时还是用)
+  if (!recentBodies.length) return { score: 8, note: '无历史可比(新账号)' };
+
+  // 动态 import 避免循环依赖
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const sd = require('./sameness-detector') as typeof import('./sameness-detector');
+  const oSim = sd.detectOpeningSameness(body, recentBodies);
+  const aSim = sd.detectAnchorSameness(body, recentBodies);
+  const eSim = sd.detectEndingSameness(body, recentBodies);
+
+  const maxSim = Math.max(oSim.score, aSim.score, eSim.score);
+
+  // 把 maxSim(0-1) 映射成 score(0-10):
+  // maxSim 0 → 10 分(完全不同)
+  // maxSim 0.6 → 4 分(明显雷同 · 触发 v10 阈值)
+  // maxSim 1.0 → 0 分(高度撞车)
+  const score = Math.max(0, Math.round((1 - maxSim) * 10));
+
+  // 找最重的那个维度做诊断
+  const worst = [oSim, aSim, eSim].sort((a, b) => b.score - a.score)[0];
+  const notes: string[] = [];
+  if (oSim.score > 0) notes.push(`开头(${(oSim.score * 100).toFixed(0)}%)`);
+  if (aSim.score > 0) notes.push(`锚点(${(aSim.score * 100).toFixed(0)}%)`);
+  if (eSim.score > 0) notes.push(`结尾(${(eSim.score * 100).toFixed(0)}%)`);
+
+  return {
+    score,
+    note: notes.length > 0
+      ? `样板感:${notes.join(' / ')} · 最重维度:${worst.details}`
+      : '开头/锚点/结尾跟近期都不同 OK',
   };
 }
 
@@ -225,6 +312,9 @@ export interface CriticInput {
   tags: string[];
   cards: CardData[];
   selfCheckFilled?: number;   // 有几个 self_check 字段非空
+  /// 2026-05-16 v1 · 跟当前账号最近 5 篇 published 的 body 前 150 字
+  /// 用于 scoreDiversity 跟历史套路化对比
+  recentBodies?: string[];
 }
 
 export async function criticReview(
@@ -236,6 +326,7 @@ export async function criticReview(
   const detail = scoreDetail(note.body, note.selfCheckFilled);
   const risk = await scoreRisk(note);
   const interaction = scoreInteraction(note.body);
+  const diversity = scoreDiversity(note.body, note.recentBodies ?? []);
 
   // LLM 主观分（跑 2 次取最低）
   const llm = await scoreLLM(note, callLLM);
@@ -248,13 +339,15 @@ export async function criticReview(
     structure: llm.structure,
     risk: risk.score,
     interaction: interaction.score,
+    diversity: diversity.score,
   };
 
   // 加权总分（0-100）。权重来源：报告里明确说「评论/转发权重 = 赞的 4 倍」
   // 所以 hook/interaction/detail 权重更高（决定是否评论）
-  const weights = { variety: 1.0, detail: 1.5, emotion: 1.5, hook: 2.0, structure: 1.0, risk: 1.5, interaction: 1.5 };
+  // 2026-05-16:加 diversity 权重 1.5(跟 detail 一样,套路化扣分明显但不喧宾夺主)
+  const weights = { variety: 1.0, detail: 1.5, emotion: 1.5, hook: 2.0, structure: 1.0, risk: 1.5, interaction: 1.5, diversity: 1.5 };
   const weightSum = Object.values(weights).reduce((a, b) => a + b, 0);
-  const weighted = Object.entries(scores).reduce((acc, [k, v]) => acc + v * (weights[k as keyof typeof weights] || 1), 0);
+  const weighted = Object.entries(scores).reduce((acc, [k, v]) => acc + (v ?? 0) * (weights[k as keyof typeof weights] || 1), 0);
   const totalScore = Math.round((weighted / weightSum) * 10); // 0-100
 
   // 规则生成 rulesPassed / rulesFailed 给用户看
@@ -264,12 +357,21 @@ export async function criticReview(
   if (detail.score >= 7) rulesPassed.push(`细节锚点：${detail.note}`); else rulesFailed.push(`细节锚点：${detail.note}`);
   if (risk.score >= 8) rulesPassed.push(`违禁词风险：${risk.note}`); else rulesFailed.push(`违禁词风险：${risk.note}`);
   if (interaction.score >= 7) rulesPassed.push(`互动设计：${interaction.note}`); else rulesFailed.push(`互动设计：${interaction.note}`);
+  if (diversity.score >= 7) rulesPassed.push(`多样性：${diversity.note}`); else rulesFailed.push(`多样性：${diversity.note}`);
+
+  // 多样性低 → 写 rewriteSuggestions(让 agent 主动看到 + 重写开头)
+  const allSuggestions = [...llm.suggestions];
+  if (diversity.score <= 6) {
+    allSuggestions.unshift(
+      `开头公式跟历史重复(${diversity.note}) · 换个开头方式 — 试反差吐槽 / 痛点疑问 / 数字钩子,避免「具体时间+地点+设备」三件套`,
+    );
+  }
 
   return {
     totalScore,
     scores,
     highRiskWords: risk.highRisk,
-    rewriteSuggestions: llm.suggestions,
+    rewriteSuggestions: allSuggestions.slice(0, 3),
     rulesPassed,
     rulesFailed,
   };

@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>小红书助手 · 设置</title>
+  <style>
+    body {
+      max-width: 560px;
+      margin: 28px auto;
+      padding: 0 20px 40px;
+      font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: #0f172a;
+      line-height: 1.6;
+      background: #fafafa;
+    }
+    h1 {
+      font-size: 20px;
+      margin: 0 0 6px;
+    }
+    p.subtitle {
+      color: #64748b;
+      font-size: 13px;
+      margin: 0 0 24px;
+    }
+    .card {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    .card h2 {
+      font-size: 15px;
+      margin: 0 0 12px;
+      font-weight: 700;
+    }
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: #475569;
+      margin-bottom: 4px;
+      margin-top: 12px;
+    }
+    label:first-child {
+      margin-top: 0;
+    }
+    input[type="text"], input[type="url"], input[type="password"] {
+      width: 100%;
+      padding: 9px 12px;
+      font-size: 14px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      box-sizing: border-box;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+    }
+    input:focus {
+      outline: 2px solid #3b82f6;
+      outline-offset: -1px;
+      border-color: #3b82f6;
+    }
+    .hint {
+      font-size: 11px;
+      color: #94a3b8;
+      margin-top: 4px;
+    }
+    .btn-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 18px;
+    }
+    button {
+      padding: 9px 18px;
+      font-size: 14px;
+      font-weight: 600;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #0f172a;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s;
+      font-family: inherit;
+    }
+    button:hover:not(:disabled) {
+      background: #f1f5f9;
+    }
+    button.primary {
+      background: #0f172a;
+      color: #fff;
+      border-color: #0f172a;
+    }
+    button.primary:hover:not(:disabled) {
+      background: #1e293b;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: wait;
+    }
+    .status {
+      margin-top: 14px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+    .status.ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+    .status.err { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+    .status.warn { background: #fef3c7; color: #78350f; border: 1px solid #fde68a; }
+    .status.info { background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
+    code {
+      background: #f1f5f9;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+    }
+    a { color: #3b82f6; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .preset-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 6px;
+    }
+    .preset-row button {
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 500;
+    }
+  </style>
+</head>
+<body>
+  <h1>🔧 小红书助手 · 设置</h1>
+  <p class="subtitle">配置你的 v3 系统地址 + API Token · 让插件能连上后端</p>
+
+  <div class="card">
+    <h2>1️⃣ 后端地址 + API Token</h2>
+
+    <label for="backend-url">v3 后端地址</label>
+    <input
+      type="url"
+      id="backend-url"
+      placeholder="http://localhost:3003"
+      autocomplete="off"
+    />
+    <div class="preset-row">
+      <button data-preset="http://localhost:3003">本机 dev</button>
+      <button data-preset="http://localhost:3000">本机 v1</button>
+    </div>
+    <div class="hint">
+      💡 本机开发 = <code>http://localhost:3003</code> · 云端 = <code>https://你的域名</code>(不带尾斜杠)
+    </div>
+
+    <label for="api-token">API Token</label>
+    <input
+      type="password"
+      id="api-token"
+      placeholder="xhs_ext_xxxxxxxxxxxxxxxxxxxx"
+      autocomplete="off"
+    />
+    <div class="hint">
+      💡 在 v3 系统点头像 → <strong>🔌 浏览器插件</strong> → 「+ 生成新 token」 · 复制后粘贴这里
+    </div>
+
+    <div class="btn-row">
+      <button id="test-btn">🔌 测试连接</button>
+      <button id="save-btn" class="primary">💾 保存配置</button>
+    </div>
+
+    <div id="test-status" style="display: none;"></div>
+  </div>
+
+  <div class="card">
+    <h2>📖 怎么获取 API Token</h2>
+    <ol style="padding-left: 20px; font-size: 13px; color: #475569;">
+      <li>打开你的 v3 系统(在浏览器登录)</li>
+      <li>点 <strong>右上角头像 → 🔌 浏览器插件</strong></li>
+      <li>滑到「我的 API Tokens」</li>
+      <li>点「+ 生成新 token」 · 给它起个标签(如「我的 Mac Chrome」)</li>
+      <li>复制弹出的 token 字符串(只显示一次!)</li>
+      <li>回到本页 · 粘贴到上面 API Token 框 · 点「测试连接」</li>
+    </ol>
+  </div>
+
+  <div class="card" style="background: #fef9c3;">
+    <h2 style="color: #78350f;">⚠️ 安全提示</h2>
+    <ul style="padding-left: 20px; font-size: 13px; color: #78350f;">
+      <li>API Token 等于你的账号密码 · 别贴到聊天/邮件/截图</li>
+      <li>觉得 token 泄露 · 立刻去 v3 「🔌 浏览器插件」撤销该 token</li>
+      <li>本插件存的 token 用 <code>chrome.storage.sync</code> · 只在你的 Chrome profile 里</li>
+      <li>不会上报到任何第三方</li>
+    </ul>
+  </div>
+
+  <script src="options.js"></script>
+</body>
+</html>

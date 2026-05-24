@@ -105,10 +105,14 @@ export async function runAgent(opts: RunAgentOptions): Promise<{
         const myIndex = stepIndex++;
         const ms = 0;
 
+        // 注意:AI SDK 的 `text` 字段就是 LLM 给用户看的回复(不是内部思考链;
+        // 思考链是单独的 `reasoning` 字段)。所以这里必须写 type=assistant_text,
+        // 否则前端按 trace=OFF 过滤 thought 就把回复整条隐藏 → 用户感觉 agent 静默。
+        // 2026-05-14 修:之前误写 'thought' 是"消息黑洞"根因。
         if (text && text.trim().length > 0) {
           await persistStep(ctx, {
             index: myIndex,
-            type: 'thought',
+            type: 'assistant_text',
             output: { text: text.slice(0, 4000) },
             tokens: usage?.totalTokens ?? 0,
             ms,
@@ -156,6 +160,25 @@ export async function runAgent(opts: RunAgentOptions): Promise<{
 
     finalText = await result.text;
     const finishReason = await result.finishReason;
+
+    // 「空回复黑洞」fallback:LLM 没说话 + 没暂停 + 没报错 → 用户体感 agent 死了。
+    // 写一条 assistant_text step + 兜底文案,确保 finalAnswer 不为空。
+    // 触发条件:三个全部满足才注入(避免误触)。
+    if (!pauseTriggered && (!finalText || finalText.trim().length === 0)) {
+      finalText =
+        '我没完全理解你的请求。常见操作:\n' +
+        '• 想看历史发布数据 → 跟我说"查最近笔记表现"\n' +
+        '• 想上传新数据 → 点页面顶部"📊 导入数据",或直接把小红书后台 CSV / 截图粘贴到对话框\n' +
+        '• 想出新选题 → 告诉我账号方向、想做的话题,或近期的痛点';
+      await persistStep(ctx, {
+        index: stepIndex++,
+        type: 'assistant_text',
+        output: { text: finalText, isFallback: true },
+        tokens: 0,
+        ms: 0,
+      });
+      onProgress?.({ type: 'thought', text: finalText });
+    }
 
     if (pauseTriggered) {
       pausedQuestion = pauseQuestionFromTool;

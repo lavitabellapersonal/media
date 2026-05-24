@@ -23,11 +23,9 @@ export function TopBar() {
       </Link>
 
       <nav className="xhs-topbar-nav">
-        <NavLink href="/agent">🤖 Agent 对话</NavLink>
-        <NavLink href="/admin/runs">📊 Trace</NavLink>
-        <a href="http://localhost:3001" target="_blank" rel="noreferrer" className="xhs-topbar-navlink">
-          ⚒️ 工具模式 (v2)
-        </a>
+        <NavLink href="/chat">🤖 智能创作</NavLink>
+        <NavLink href="/import">📊 导入数据</NavLink>
+        {/* 移除:📊 Trace(移到 user menu)、⚒️ 工具模式 v2(用户决定 v2 不再投入,链接也是错的 3001) */}
       </nav>
 
       <AccountSwitcher />
@@ -105,6 +103,15 @@ function UserMenu() {
             </MenuItem>
             <MenuItem href="/settings/banned-words" onClick={() => setOpen(false)}>
               🛡 违禁词设置
+            </MenuItem>
+            <MenuItem href="/settings/display" onClick={() => setOpen(false)}>
+              🔤 字体大小
+            </MenuItem>
+            <MenuItem href="/help/extension" onClick={() => setOpen(false)}>
+              🔌 浏览器插件
+            </MenuItem>
+            <MenuItem href="/admin/runs" onClick={() => setOpen(false)}>
+              📊 Agent 运行记录
             </MenuItem>
             <button
               onClick={() => { setOpen(false); logoutM.mutate(); }}

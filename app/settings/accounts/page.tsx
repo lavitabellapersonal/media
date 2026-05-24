@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { trpc } from '@/lib/trpc';
 import { setCurrentAccountIdClient } from '@/lib/account-context';
+import { VoiceCloneSection } from '@/components/settings/VoiceCloneSection';
 
 interface FormDraft {
   id?: string;
@@ -147,6 +148,9 @@ export default function AccountsSettingsPage() {
         </div>
       )}
 
+      {/* 🎙️ 声音克隆(给当前默认账号) · 2026-05-16 v1 */}
+      {list.data && list.data.length > 0 && <VoiceCloneSection />}
+
       {/* 列表 */}
       {list.data && list.data.length > 0 && (
         <div style={{ display: 'grid', gap: 12 }}>
@@ -240,10 +244,14 @@ export default function AccountsSettingsPage() {
               </Field>
               <Field label="调性 / 语气">
                 <textarea
-                  style={{ ...inputStyle, minHeight: 52 }}
+                  style={{ ...inputStyle, minHeight: 72 }}
                   value={editing.voice}
                   onChange={e => setEditing({ ...editing, voice: e.target.value })}
+                  placeholder="例:同事感 + 口语化 · 重实操不讲原理 · 每篇换不同开头方式(反差吐槽 / 痛点疑问 / 数字钩子 轮流用) · 避免固定套路组合(时间+设备+地点 三件套)"
                 />
+                <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 4, lineHeight: 1.6 }}>
+                  💡 写「多样化开头」和「避免套路组合」能让 AI 生成不重复(2026-05-16 去套路化 v1)
+                </div>
               </Field>
               <Field label="主打方向（用 / 分隔）">
                 <input

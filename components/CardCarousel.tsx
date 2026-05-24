@@ -6,9 +6,19 @@ import CardRenderer from '@/components/templates/CardRenderer';
 
 /**
  * 9 图左右滑 carousel（不带手势，用按钮 + 点点切换 —— 在手机屏幕里够用）
- * 图卡原尺寸 CARD_WIDTH (1080) × CARD_HEIGHT (1440)，按手机 viewport 缩放到 355 宽（375 - 2×10 边距）
+ * 图卡原尺寸 CARD_WIDTH (1080) × CARD_HEIGHT (1440)，按 displayWidth 比例缩放
+ *
+ * displayWidth 可选,默认 340(手机模式宽度);chat preview 传 420 让字看得清
  */
-export function CardCarousel({ cards, theme }: { cards: CardData[]; theme: ThemeId }) {
+export function CardCarousel({
+  cards,
+  theme,
+  displayWidth = CARD_DISPLAY_W_DEFAULT,
+}: {
+  cards: CardData[];
+  theme: ThemeId;
+  displayWidth?: number;
+}) {
   const [idx, setIdx] = useState(0);
   const total = cards.length;
 
@@ -22,12 +32,23 @@ export function CardCarousel({ cards, theme }: { cards: CardData[]; theme: Theme
 
   const current = cards[idx];
 
-  // CardShell 原尺寸 1080×1440，用 transform scale 缩放到 340×453
-  const scale = CARD_DISPLAY_W / 1080;
+  // 1080×1440 原尺寸,按 displayWidth 等比缩放
+  const scale = displayWidth / 1080;
+  const displayHeight = Math.round((displayWidth * 1440) / 1080);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-      <div style={cardArea}>
+      <div
+        style={{
+          width: displayWidth,
+          height: displayHeight,
+          overflow: 'hidden',
+          borderRadius: 12,
+          margin: '12px auto',
+          position: 'relative',
+          background: '#f8fafc',
+        }}
+      >
         <div style={{
           transform: `scale(${scale})`,
           transformOrigin: 'top left',
@@ -83,19 +104,7 @@ export function CardCarousel({ cards, theme }: { cards: CardData[]; theme: Theme
 
 // CARD_WIDTH=1080, CARD_HEIGHT=1440。小红书图文比例 3:4。
 // 手机屏幕（375 内边缘）展示时，缩放到 340×453（保持比例）
-const CARD_DISPLAY_W = 340;
-const CARD_DISPLAY_H = 453;
-
-const cardArea: React.CSSProperties = {
-  width: CARD_DISPLAY_W,
-  height: CARD_DISPLAY_H,
-  overflow: 'hidden',
-  borderRadius: 12,
-  margin: '12px auto',
-  position: 'relative',
-  // CardRenderer 内部是 1080x1440 绝对尺寸，用 scale 缩放
-  // CardRenderer 渲染时用 CARD_WIDTH/CARD_HEIGHT 画 → 我们把它缩放到 display 尺寸
-};
+const CARD_DISPLAY_W_DEFAULT = 340;
 
 const navRow: React.CSSProperties = {
   display: 'flex',

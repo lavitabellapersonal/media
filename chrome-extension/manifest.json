@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "小红书助手 · 自动发布桥接",
+  "version": "3.1.0",
+  "description": "v3 系统配套扩展 · 自动填充小红书发布页 + 数据回流 · 支持本机和云端 v3",
+  "permissions": ["storage", "activeTab", "scripting", "tabs"],
+  "host_permissions": [
+    "https://creator.xiaohongshu.com/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*",
+    "https://*/*",
+    "http://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://creator.xiaohongshu.com/publish/publish*"],
+      "js": ["adapters/common.js", "content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "小红书助手 · 自动发布"
+  },
+  "options_page": "options.html",
+  "web_accessible_resources": [
+    {
+      "resources": ["content.js"],
+      "matches": ["https://creator.xiaohongshu.com/*"]
+    }
+  ]
+}

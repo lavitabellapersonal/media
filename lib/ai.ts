@@ -66,12 +66,31 @@ const CARD_SCHEMA_BASE = `
 ### B. Body 正文（最关键）
 - **长度按主题深度自适应 400-800 字**：工具测评 / 清单向 400-600；教程 / 复盘向 600-800；大段避免超过 800
 - 第一句直给冲突或结论，**禁止**用「在这个 XX 时代」「随着 XX 的发展」「众所周知」类万能开场
-- **必须包含 4 个「人味锚点」**（缺一个都要重写）：
-  1. 1 个具体时间（如「上周三」「昨晚 11 点」「今早咖啡店」「用了 3 周」）
-  2. 1 个具体数字（如「试了 7 次」「省了 40 分钟」「花了 ¥39」「从 2.5k 到 80k」）
-  3. 1 个具体设备/品牌/地点（如「13 寸 MacBook」「地铁 6 号线」「Claude Code CLI」）
-  4. 1 个翻车/自嘲细节（如「一开始傻乎乎地……搞砸了半小时」「结果踩了个大坑」）
-- **句长波动**：每 3 句里必须有 1 句 ≤ 8 字，做节奏锚点。例：「我直接说结论。」「这玩意真香。」
+
+- **开头方式 · 参考上面真实样本的多样性**(2026-05-20 v10 softer · 删 v9 死板 6 选 1)
+  样本里展示了多种开头：反差吐槽 / 痛点疑问 / 数字钩子 / 直接动作 / 共鸣金句 / 场景叙事
+  自己选最贴主题的 · 不要每次都用「反差吐槽」或「场景叙事」(v9 八成都用这两种 · 显假)
+
+- **3-5 个具体细节即可**(2026-05-20 v10 softer · 删 v9 「必须 5 件套」)
+  正文里要有几个让读者觉得"这是真人写的"的具体细节 · 任意组合:
+  · 具体时间(「上周三」「跨年那周」「凌晨改稿」)
+  · 具体数字(「47 分钟」「¥39」「2 次」)
+  · 具体设备/地点/工具(笔记本/iPad/钉钉/Notion/出差酒店 ...)
+  · 翻车/自嘲细节(「忘了存版本」「点错按钮」)
+  · 口语化语气词(真的/悟了/破防了/给跪了/我服了/绷不住)
+  · 具体动作或对话引用(「老板冲过来说...」)
+  · 五感描写(「手都凉了」「脸都热了」)
+
+  **不要凑齐 5 类强制工整** · 真人写作不会每篇都齐 · 有 3-5 个真实细节自然嵌入即可
+  **不要重复用同一个时间/工具组合** · 同篇内细节要分散到 2-3 个段落 · 别全堆开头
+
+- **不要用这些「已用烂的固定组合」**(参考样本看真人怎么避开):
+  - ❌ 「上周二/上周三 + 公司工位 + MacBook/联想笔记本 + 午饭前后」(v9 八成都长这样)
+  - ❌ 「试了 N 次,第 X 版才...」(v9 高频三段式)
+  - ❌ 「这里有 3 个坑,一个坑是... 第二个坑是...」(v9 模板)
+  - ❌ 「我现在反着来」(v9 高频)
+
+- **句长节奏**(看样本):每篇要有几句明显短的(≤ 8 字)做节奏锚点 · 也允许长句 · 不要每句都齐整
 - **禁用机械过渡词**（整篇正文里每类最多出现 1 次）：首先 / 其次 / 再者 / 综上所述 / 总而言之 / 此外 / 另外 / 由此可见 / 总的来说 / 总之 / 因此 / 所以 / 然而
 - **禁用 AI 八股黑话**：赋能 / 沉淀 / 闭环 / 抓手 / 心智 / 颗粒度 / 对齐 / 拉齐 / 复用 / 打法 / 底层逻辑 / 方法论 / 生态位
 - **禁用极限词**：最 / 最佳 / 最好 / 第一 / 首个 / 独家 / 唯一 / 顶级 / 100% / 绝对 / 万能 / 永久 / 神级 / 天花板
@@ -79,7 +98,16 @@ const CARD_SCHEMA_BASE = `
 - **禁用引流词**：微信 / 公众号 / 抖音 / 淘宝 / QQ / 外链 / 链接 / 二维码
 - **emoji 总数 ≤ 12 个**；段首可用 1 个 emoji 锚点（💡 灵感 / ❗ 提醒 / ✅ 步骤 / 🔥 重点 / 👉 行动 / 🤔 思考）
 - **段落 ≤ 5 行**，总段数 5-8 段，段间留空行
-- **结尾禁止**「希望对你有帮助」「总之」「综上」等套话；改用**具体提问**引发评论（如「你那边用的啥工具？评论区说说」）
+- **结尾要有自然的互动感**(2026-05-20 v10 softer · 删 v9 「4 类必选」)
+  参考上面样本怎么结尾 · 互动方式多样:
+  · 可以**问个具体问题**邀评论(但别都用「你那边...?评论区聊」)
+  · 可以**指明转发对象**(「转给同样在帮老板写信的兄弟姐妹 🫠」)
+  · 可以**承诺连载**(「下期出 HR 视角避雷版」)
+  · 可以**给可复制模板**让读者收藏
+  · 可以**没有明显钩子直接收尾**(只要有真实感 · 像样本里那种 · 不必硬塞)
+  · 关键是**自然** · 不是模板填空
+
+- **结尾禁止**「希望对你有帮助」「希望能帮到你」「总之」「综上」「记得点赞收藏关注」等空泛套话
 
 ### C. Title 标题
 - 9-15 字，含数字 / 反常识 / 对比 之一
@@ -137,15 +165,21 @@ const CARD_SCHEMA_BASE = `
   "body": "400-800 字正文，严格满足上面 B 条",
   "tags": ["#标签1", "#标签2", "#${BRAND.name}", "#AI提效"],
   "self_check": {
-    "time_anchor": "正文里写到的具体时间原文",
-    "number_anchor": "正文里写到的具体数字原文",
-    "brand_anchor": "正文里写到的具体设备/品牌/地点原文",
-    "self_mock": "正文里写到的翻车/自嘲片段原文",
+    "time_anchor": "正文里具体时间原文(可选 · 没用到就空字符串)",
+    "number_anchor": "正文里具体数字原文(可选)",
+    "brand_anchor": "正文里具体设备/品牌/地点原文(可选)",
+    "self_mock": "正文里翻车/自嘲片段原文(可选)",
+    "casual_word": "正文里口语化语气词原文(可选)",
+    "ending_hook_type": "收藏型|评论型|转发型|关注型|自然收尾(若无明显钩子) 中的一种",
+    "ending_excerpt": "结尾原文(最后 30-50 字)",
+    "self_reflection": "2026-05-20 v10 新加 · 你觉得这篇哪里写得真实自然 · 哪里可能还是有点 AI 味?(1-2 句给 critic 看 · 不影响读者)",
     "skeleton_used": "hpss-i | list | anti-tutorial | case-study"
   }
 }
 
-self_check 5 个字段都必须非空；如果正文里漏了任何一个锚点，请回去补上再输出。
+2026-05-20 v10 softer · self_check 字段都改成 optional · 不要为了凑齐 5 锚点硬塞.
+重点是「读起来真不像 AI 写的」 · 不是「字段全填」.
+有些篇可能 5 锚点只用 3 个 · 但情绪起伏自然 · 句长节奏好 · 那也是好的笔记.
 `;
 
 // 拼接禁用词 / 规避词规则。block 全量 + 当前命中的 warn。
@@ -194,9 +228,14 @@ type UserContentPart =
 export async function callResponsesAPI(
   instructions: string,
   userMessage: string | UserContentPart[],
-  opts?: { model?: string; effort?: string },
+  opts?: { model?: string; effort?: string; temperature?: number },
 ): Promise<string> {
   const apiKey = getApiKey();
+
+  // 2026-05-16 v1 · 主生成默认 0.85 鼓励多样化输出(去套路化 plan)
+  // 评分 / critic 类调用方应该显式传 0.3 保稳;env AI_TEMPERATURE 可全局覆盖
+  const temperature =
+    opts?.temperature ?? Number(process.env.AI_TEMPERATURE ?? 0.85);
 
   const res = await fetch(`${API_BASE}/responses`, {
     method: 'POST',
@@ -209,6 +248,7 @@ export async function callResponsesAPI(
       instructions,
       input: [{ role: 'user', content: userMessage }],
       reasoning: { effort: opts?.effort || REASONING_EFFORT },
+      temperature,
       store: !DISABLE_STORAGE,
     }),
   });
@@ -303,16 +343,33 @@ function parseAIResponse(text: string): AIGenerateResult {
     skeleton = rawSk as Skeleton;
   }
 
-  // 解析 self_check
+  // 解析 self_check(v9 P0.3/P0.5 加 5 件套第 5 个 + 4 类钩子 · v10 softer 加 selfReflection + 'natural')
   let selfCheck: SelfCheck | undefined;
   if (parsed.self_check && typeof parsed.self_check === 'object') {
     const sc = parsed.self_check as Record<string, unknown>;
     const pick = (k: string) => (typeof sc[k] === 'string' ? sc[k] as string : undefined);
+    const endingType = pick('ending_hook_type');
+    const validEndingTypes: SelfCheck['endingHookType'][] = ['collect', 'comment', 'forward', 'follow', 'natural'];
+    // 兼容中文(收藏型/评论型/转发型/关注型/自然收尾) + 英文枚举值
+    let normalizedEnding: SelfCheck['endingHookType'] | undefined;
+    if (endingType) {
+      if (validEndingTypes.includes(endingType as never)) {
+        normalizedEnding = endingType as SelfCheck['endingHookType'];
+      } else if (endingType.includes('收藏')) normalizedEnding = 'collect';
+      else if (endingType.includes('评论')) normalizedEnding = 'comment';
+      else if (endingType.includes('转发')) normalizedEnding = 'forward';
+      else if (endingType.includes('关注')) normalizedEnding = 'follow';
+      else if (endingType.includes('自然') || endingType.includes('无明显')) normalizedEnding = 'natural';
+    }
     selfCheck = {
       timeAnchor: pick('time_anchor'),
       numberAnchor: pick('number_anchor'),
       brandAnchor: pick('brand_anchor'),
       selfMock: pick('self_mock'),
+      casualWord: pick('casual_word'),
+      endingHookType: normalizedEnding,
+      endingExcerpt: pick('ending_excerpt'),
+      selfReflection: pick('self_reflection'),
       skeletonUsed: skeleton,
     };
   }
@@ -331,7 +388,13 @@ function parseAIResponse(text: string): AIGenerateResult {
 async function runWithQualityGate(
   userText: string,
   buildUserMessage: (extraHints?: string) => string,
-  opts: { skipCritic?: boolean; passingScore?: number; maxRewrites?: number } = {},
+  opts: {
+    skipCritic?: boolean;
+    passingScore?: number;
+    maxRewrites?: number;
+    /// 2026-05-16:近期已发开头(150 字),给 critic.scoreDiversity 用
+    recentBodies?: string[];
+  } = {},
 ): Promise<AIGenerateResult & { critic?: CriticResult; retries: number }> {
   const dict = await getBannedDict();
 
@@ -349,7 +412,8 @@ async function runWithQualityGate(
   const criticEnabled = !opts.skipCritic && process.env.AI_CRITIC_ENABLED !== 'false';
 
   const criticLLM = (critPrompt: string, payload: string) =>
-    callResponsesAPI(critPrompt, payload, { model: MODEL_CRITIC, effort: REASONING_EFFORT_CRITIC });
+    // critic 评分要稳定 · 不跟主生成同温度
+    callResponsesAPI(critPrompt, payload, { model: MODEL_CRITIC, effort: REASONING_EFFORT_CRITIC, temperature: 0.3 });
 
   let parsed: AIGenerateResult | null = null;
   let critic: CriticResult | undefined;
@@ -386,7 +450,14 @@ async function runWithQualityGate(
         : 0;
       try {
         critic = await criticReview(
-          { title: parsed.title, body: parsed.body, tags: parsed.tags, cards: parsed.cards, selfCheckFilled },
+          {
+            title: parsed.title,
+            body: parsed.body,
+            tags: parsed.tags,
+            cards: parsed.cards,
+            selfCheckFilled,
+            recentBodies: opts.recentBodies,
+          },
           criticLLM,
         );
       } catch {
@@ -462,25 +533,65 @@ export async function generateFromTopic(
   theme: ThemeId,
   cardCount: number = 5,
   skeleton?: Skeleton,
+  /// 2026-05-16 v1:近 5 篇 published 的 body 前 100 字
+  /// 注入 prompt 让 LLM 看到自己"老套路库",主动避免复用具体词组/句式/锚点组合
+  recentOpenings?: string[],
+  /// 2026-05-20 v10 P0.1 · 真实人写样本 few-shot(2-3 篇 · 拼到 system prompt 最前面)
+  /// 用 lib/human-samples.ts:formatSamplesAsFewShot 输出的 markdown 段落
+  humanSamplesBlock?: string,
+  /// 2026-05-22 v11 P0.B · 账号历史 Top5/Bottom5 反灌(lib/account-history.ts:formatHistoryAsPrompt)
+  /// 让 LLM 看自家账号过去成功 / 失败的笔记 · 学成功模式 / 避免失败模式
+  historyBlock?: string,
+  /// 2026-05-22 v11 P0.B · 赛道差异化模块(lib/vertical-module.ts:formatVerticalAsPrompt)
+  /// 让 LLM 按 knowledge_ai / beauty / fitness / ... 8 赛道差异化生成 · 含必含元素 / 死亡词
+  verticalBlock?: string,
 ): Promise<AIGenerateResult & { critic?: CriticResult; retries: number }> {
   const themeLabel = THEME_LABELS[theme] || theme;
 
+  // 2026-05-22 v11 P0.B · 注入顺序:vertical(定调) → history(看自家成功/失败) → humanSamples(学节奏)
+  // 这样 LLM 先知道赛道规则 · 再看自家历史模式 · 最后学样本节奏
+  const verticalSection = verticalBlock ? `${verticalBlock}\n\n---\n\n` : '';
+  const historySection = historyBlock ? `${historyBlock}\n\n---\n\n` : '';
+  const samplesSection = humanSamplesBlock ? `${humanSamplesBlock}\n\n---\n\n` : '';
+
   return runWithQualityGate(
     topic,
-    (extraHints = '') => `请为小红书创建一篇关于「${topic}」的图文笔记。
+    (extraHints = '') => `${verticalSection}${historySection}${samplesSection}请为小红书创建一篇关于「${topic}」的图文笔记。
 
 ${buildSkeletonHint(skeleton)}
+${buildRecentOpeningsHint(recentOpenings)}
+
 
 要求：
 - 生成 ${cardCount} 张卡片（第1张 cover，最后一张 cta）
 - 中间卡片按骨架建议组合 list/content/comparison
-- 标题 9-15 字，含数字或反常识
-- body 按主题深度 400-800 字自适应；严格遵守所有去 AI 味铁律（4 锚点 + 句长波动 + 禁用连接词）
+- 标题 9-15 字，含数字或反常识${verticalBlock ? '；**严格按上面赛道模块的「标题偏好 + 死亡词」**' : ''}
+- body 按主题深度 400-800 字自适应${humanSamplesBlock ? '；**重点学上面样本的不规则节奏(段落长度波动 / 句长混合 / 情绪起伏 / 网络流行语自然穿插)**' : '；严格遵守所有去 AI 味铁律（4 锚点 + 句长波动 + 禁用连接词）'}${historyBlock ? '\n- **参考 Top 笔记成功模式**(钩子结构 / 数字密度 / 互动钩子)· **避免 Bottom 笔记的标题模式 / 钩子模式**' : ''}${verticalBlock ? '\n- 严格遵守赛道模块的「必含元素 / 调性 / 死亡词」' : ''}
 - 标签含 #${BRAND.name} 和 #AI提效
 - 视觉风格：${themeLabel}（${theme}）${extraHints}
 
 请直接返回 JSON，不要其他说明文字，不要 markdown 代码块。`,
+    { recentBodies: recentOpenings },
   );
+}
+
+/// 把近期已发开头列表拼成 prompt 段(2026-05-16 去套路化 v1)
+/// 让 LLM 看到自己"老套路库"+ 明确要求不要复用
+function buildRecentOpeningsHint(recentOpenings?: string[]): string {
+  if (!recentOpenings || recentOpenings.length === 0) return '';
+  const list = recentOpenings
+    .slice(0, 5)
+    .map((s, i) => `${i + 1}. ${s.replace(/\n/g, ' ').trim().slice(0, 100)}${s.length > 100 ? '…' : ''}`)
+    .join('\n');
+  return `
+## 近期已发布的开头(${recentOpenings.length} 篇 · 严格避免)
+${list}
+
+**规则**:
+- 不要复用上面任何一篇的**具体词组**(如「11 点」「MacBook」「飞书」之类具体设备/时间/品牌名,本次换其他的)
+- 不要复用相同的**句式结构**(如"在 X 时候,我在 Y 地方,用 Z 工具做了 W")
+- 不要复用相同的**开头方式**(如果上面已经用过"反差吐槽"开头,本次抽其他 5 种模式之一)
+`;
 }
 
 export async function convertLongText(
@@ -602,6 +713,15 @@ export async function recognizeMetricsFromImage(
 export interface NextEpisodeProposal {
   topic: string;
   angle: string;
+  /** 2026-05-23 v11 · 视角维度(7 选 1)· 强制差异化避免「换工具不换魂」窄选题 */
+  angle_category?:
+    | 'tool_realworld'        // 🛠 工具实战
+    | 'story_reflection'      // 📖 复盘故事
+    | 'methodology'           // 🧠 方法论 / 框架
+    | 'industry_observation'  // 📊 行业观察 / 评论
+    | 'comparison'            // 🆚 横向对比 / 评测
+    | 'counter_consensus'     // ⚠️ 反共识 / 警示
+    | 'qa_interactive';       // 💬 真实问答 / 互动
   buildsOn?: string;            // 参考/延续自哪篇 post id
   rationale: string;
   predictedStrength: '高' | '中' | '低';
@@ -631,12 +751,28 @@ const NEXT_EPISODE_PROMPT = `你是"${BRAND.name}"账号的内容策略师。你
 3. 作者本次输入（可能为空）：最近观察、素材、想讲的东西或约束
 
 ## 分析思路（重要）
-- **必须优先参考 rank=="TOP" 笔记的选题角度、skeleton、标题句式**作为下一期的样板
-- 分析 TOP 与 LOW 笔记的差异：是标题句式？骨架？话题方向？发布时间？
-- CES 比原始阅读数可靠得多，不要只看 impressions
-- 新提案里至少 1 条沿用 TOP 笔记的骨架或话题方向（"延续"）
+- **TOP 笔记是参考样板** — 学它的钩子结构 / 句式 / 数字感,但**不抄主题**
+- 分析 TOP 与 LOW 笔记的差异:是标题句式?骨架?话题方向?发布时间?
+- CES 比原始阅读数可靠得多,不要只看 impressions
+- 至少 1 条沿用 TOP 的「钩子结构」(数字反差 / 第一人称翻车 / 具体场景),但**主题/角度必须新**(不抄 TOP 已发过的工具/场景)
 - 结合人设的主打方向与雷区过滤
-- 如开启搜索，可结合平台热点但**必须贴合账号定位**，不要追无关热点
+- 如开启搜索,可结合平台热点但**必须贴合账号定位**,不要追无关热点
+
+## ★ 视角(angle)差异化硬约束(2026-05-23 v11)
+
+3 个候选之间必须用**不同视角**(不能全是「工具实战」)。7 种视角任选 3:
+
+1. 🛠 **工具实战**:「我用 X 做了 Y」第一人称 + 工具教操作
+2. 📖 **复盘故事**:弱工具 · 情绪/教训为主 · case-study skeleton
+3. 🧠 **方法论 / 框架**:脱离具体工具 · 讲底层原理 · hpss-i skeleton
+4. 📊 **行业观察 / 评论**:数据 + 观点 · 谈趋势不教用法
+5. 🆚 **横向对比 / 评测**:多对象 · 教「选哪个」而不是「怎么用」
+6. ⚠️ **反共识 / 警示**:「别再 X 了」「大家都说 X · 其实 Y」· anti-tutorial
+7. 💬 **真实问答 / 互动**:Q&A 结构 · 天然引发评论
+
+**3 个候选不允许 2 个或以上是同一种视角**(账号 niche 窄时这条尤其重要 · 防止"换工具不换魂"的窄选题陷阱)。
+
+每条 proposal 必须额外输出「angle_category」字段标明视角(取上面 7 个之一)。
 
 ## 输出要求（严格 JSON，不要 markdown 代码块）
 {
@@ -649,18 +785,28 @@ const NEXT_EPISODE_PROMPT = `你是"${BRAND.name}"账号的内容策略师。你
   "proposals": [
     {
       "topic": "选题标题方向（简短有力）",
+      "angle_category": "tool_realworld",
       "angle": "切入角度与内容方向（2-3 句）",
       "buildsOn": "post-xx（可选，如果是延续某篇）",
       "rationale": "为什么推荐这个选题——要具体引用历史数据或观察",
-      "predictedStrength": "高" | "中" | "低",
-      "suggestedCardCount": 5-7,
-      "suggestedTheme": "warm-minimal | dark-tech | ...（从已有主题中选）",
+      "predictedStrength": "高",
+      "suggestedCardCount": 5,
+      "suggestedTheme": "warm-minimal",
       "points": ["核心要点1", "核心要点2", "核心要点3"]
     }
   ]
 }
 
-必须返回**恰好 3 个** proposals。返回纯 JSON，不要解释、不要 markdown。`;
+⚠️ **angle_category 字段必填且必须是这 7 个英文 key 之一**(不要写中文 emoji,只写 key):
+  - "tool_realworld"        (🛠 工具实战 · 第一人称用 X 做 Y)
+  - "story_reflection"      (📖 复盘故事 · 弱工具 · 情绪/教训)
+  - "methodology"           (🧠 方法论 · 脱离工具 · 讲底层原理)
+  - "industry_observation"  (📊 行业观察 / 评论 · 数据 + 观点)
+  - "comparison"            (🆚 横向对比 · 多对象评测)
+  - "counter_consensus"     (⚠️ 反共识 / 警示 · 「别再 X 了」)
+  - "qa_interactive"        (💬 问答 / 互动 · Q&A 结构)
+
+必须返回**恰好 3 个** proposals · **3 个 proposal 的 angle_category 之间至少不同 2 种**(强制视角差异化 · 防止 3 个都是 tool_realworld 工具实战)。返回纯 JSON,不要解释,不要 markdown。`;
 
 function compactPostForMemory(p: PostData, ces?: number, rank?: 'TOP' | 'LOW' | null) {
   return {
@@ -759,18 +905,38 @@ function parseNextEpisodeResponse(text: string): Omit<NextEpisodeResult, 'search
       patterns: String(analysis.patterns || ''),
       audienceSignal: String(analysis.audienceSignal || ''),
     },
-    proposals: proposals.map((p: Record<string, unknown>) => ({
-      topic: String(p.topic || ''),
-      angle: String(p.angle || ''),
-      buildsOn: p.buildsOn ? String(p.buildsOn) : undefined,
-      rationale: String(p.rationale || ''),
-      predictedStrength: (p.predictedStrength === '高' || p.predictedStrength === '中' || p.predictedStrength === '低')
-        ? p.predictedStrength as '高' | '中' | '低'
-        : '中',
-      suggestedCardCount: typeof p.suggestedCardCount === 'number' ? p.suggestedCardCount : 5,
-      suggestedTheme: typeof p.suggestedTheme === 'string' ? p.suggestedTheme as ThemeId : undefined,
-      points: Array.isArray(p.points) ? p.points.map(String) : [],
-    })),
+    proposals: proposals.map((p: Record<string, unknown>) => {
+      // 2026-05-23 v11 · 取 angle_category(7 选 1)
+      const ANGLE_KEYS = [
+        'tool_realworld',
+        'story_reflection',
+        'methodology',
+        'industry_observation',
+        'comparison',
+        'counter_consensus',
+        'qa_interactive',
+      ] as const;
+      type AngleCategory = (typeof ANGLE_KEYS)[number];
+      const rawAngle = typeof p.angle_category === 'string' ? p.angle_category : undefined;
+      const angleCategory: AngleCategory | undefined =
+        rawAngle && (ANGLE_KEYS as readonly string[]).includes(rawAngle)
+          ? (rawAngle as AngleCategory)
+          : undefined;
+
+      return {
+        topic: String(p.topic || ''),
+        angle: String(p.angle || ''),
+        angle_category: angleCategory,
+        buildsOn: p.buildsOn ? String(p.buildsOn) : undefined,
+        rationale: String(p.rationale || ''),
+        predictedStrength: (p.predictedStrength === '高' || p.predictedStrength === '中' || p.predictedStrength === '低')
+          ? p.predictedStrength as '高' | '中' | '低'
+          : '中',
+        suggestedCardCount: typeof p.suggestedCardCount === 'number' ? p.suggestedCardCount : 5,
+        suggestedTheme: typeof p.suggestedTheme === 'string' ? p.suggestedTheme as ThemeId : undefined,
+        points: Array.isArray(p.points) ? p.points.map(String) : [],
+      };
+    }),
   };
 }
 

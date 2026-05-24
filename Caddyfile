@@ -1,0 +1,53 @@
+# 2026-05-24 v13 · Caddy 反代配置
+# 自动 Let's Encrypt HTTPS · 自动 HTTP → HTTPS redirect
+
+{$DOMAIN} {
+    # Let's Encrypt 联系邮箱
+    tls {$EMAIL}
+
+    # 反代到 web container 3003 端口
+    reverse_proxy web:3003 {
+        # 转发原始 IP(给 v13 限流 IP 识别用)
+        header_up X-Real-IP {remote}
+        header_up X-Forwarded-For {remote}
+        header_up X-Forwarded-Proto {scheme}
+        # SSE 长连接支持(/api/agent/run)
+        flush_interval -1
+        transport http {
+            response_header_timeout 0
+            read_timeout 0
+        }
+    }
+
+    # 静态文件(public/)缓存
+    @static {
+        path /_next/static/* /image2/* /video/* /audio/* /uploads/*
+    }
+    header @static Cache-Control "public, max-age=31536000, immutable"
+
+    # 安全头
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "SAMEORIGIN"
+        Referrer-Policy "strict-origin-when-cross-origin"
+    }
+
+    # 日志
+    log {
+        output file /data/access.log {
+            roll_size 100MiB
+            roll_keep 5
+        }
+        format console
+    }
+
+    encode gzip zstd
+}
+
+# 健康检查端点(给 ECS 监控用 · 不强制 HTTPS)
+:80 {
+    handle /healthz {
+        respond "ok" 200
+    }
+}

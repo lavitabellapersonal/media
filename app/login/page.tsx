@@ -129,6 +129,8 @@ function LoginForm({ from }: { from: string }) {
 }
 
 function RegisterForm({ from, onDone }: { from: string; onDone: () => void }) {
+  // 2026-05-24 v13 P0.2 · 邀请码必填
+  const [inviteCode, setInviteCode] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -153,12 +155,17 @@ function RegisterForm({ from, onDone }: { from: string; onDone: () => void }) {
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (regM.isPending) return;
+    if (!inviteCode.trim()) {
+      setErr('请填写邀请码 · 向团队 admin 索要');
+      return;
+    }
     const nicheList = niches.split(/[,，\s]+/).map(s => s.trim()).filter(Boolean);
     if (nicheList.length === 0) {
       setErr('请填写至少 1 个主打方向');
       return;
     }
     regM.mutate({
+      inviteCode: inviteCode.trim(),
       username,
       password,
       displayName: displayName.trim() || undefined,
@@ -177,6 +184,19 @@ function RegisterForm({ from, onDone }: { from: string; onDone: () => void }) {
 
   return (
     <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div style={{
+        padding: 10, borderRadius: 8, background: '#fef3c7',
+        color: '#78350f', fontSize: 12, lineHeight: 1.6,
+      }}>
+        🔑 <strong>需要邀请码</strong> · 本系统是团队内部使用 · 向 admin 索取邀请码后才能注册
+      </div>
+      <Field label="邀请码 *(向 admin 索取 · 形如 XHS-XXXX-XXXX)">
+        <input type="text" value={inviteCode} onChange={e => setInviteCode(e.target.value.toUpperCase())}
+          required maxLength={30} placeholder="XHS-XXXX-XXXX"
+          autoComplete="off"
+          style={{...inputStyle, fontFamily: 'ui-monospace, monospace', letterSpacing: '0.05em'}} />
+      </Field>
+
       <div style={{
         padding: 10, borderRadius: 8, background: '#eff6ff',
         color: '#1d4ed8', fontSize: 12, lineHeight: 1.6,

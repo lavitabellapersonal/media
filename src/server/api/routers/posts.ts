@@ -14,7 +14,7 @@ import { createTRPCRouter, accountProcedure, publicProcedure } from '../trpc';
 import { nextPostId } from '../../lib/post-id';
 import { toPrismaSkeleton, toV01Skeleton } from '../../lib/skeleton-map';
 import { generateFromTopic, recognizeMetricsFromImage } from '@/lib/ai';
-import { computeCES } from '@/lib/metrics';
+import { computeCES, computeCESFromRaw } from '@/lib/metrics';
 import type { Skeleton as V01Skeleton, ThemeId } from '@/lib/types';
 
 export const postsRouter = createTRPCRouter({
@@ -380,7 +380,14 @@ export const postsRouter = createTRPCRouter({
           }),
         });
 
-        // upsert metrics
+        // 2026-05-20 v9 P1.7 · upsert metrics 时计算 cesScore
+        const cesScore = computeCESFromRaw({
+          likes: row.likes,
+          saves: row.saves,
+          comments: row.comments,
+          shares: row.shares,
+          follows: row.follows,
+        });
         await ctx.prisma.postMetrics.upsert({
           where: { postId },
           create: {
@@ -394,6 +401,7 @@ export const postsRouter = createTRPCRouter({
             follows: row.follows ?? null,
             shares: row.shares ?? null,
             avgWatchSeconds: row.avgWatchSeconds ?? null,
+            cesScore,
             source: 'excel',
           },
           update: {
@@ -406,6 +414,7 @@ export const postsRouter = createTRPCRouter({
             follows: row.follows ?? undefined,
             shares: row.shares ?? undefined,
             avgWatchSeconds: row.avgWatchSeconds ?? undefined,
+            cesScore,
             source: 'excel',
             recordedAt: new Date(),
           },
@@ -520,15 +529,26 @@ export const postsRouter = createTRPCRouter({
 
       const { postId, source, ...numericFields } = input;
 
+      // 2026-05-20 v9 P1.7 · 计算 cesScore
+      const cesScore = computeCESFromRaw({
+        likes: numericFields.likes ?? undefined,
+        saves: numericFields.saves ?? undefined,
+        comments: numericFields.comments ?? undefined,
+        shares: numericFields.shares ?? undefined,
+        follows: numericFields.follows ?? undefined,
+      });
+
       return ctx.prisma.postMetrics.upsert({
         where: { postId },
         create: {
           postId,
           ...numericFields,
+          cesScore,
           source: source ?? 'manual',
         },
         update: {
           ...numericFields,
+          cesScore,
           source: source ?? undefined,
           recordedAt: new Date(),
         },

@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>填入笔记数据 · 小红书助手</title>
+  <style>
+    body {
+      max-width: 620px;
+      margin: 24px auto;
+      padding: 0 20px 40px;
+      font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: #0f172a;
+      background: #fafafa;
+      line-height: 1.6;
+    }
+    h1 { font-size: 18px; margin: 0 0 4px; }
+    .subtitle { color: #64748b; font-size: 13px; margin: 0 0 18px; }
+    .card {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 14px;
+    }
+    .card h2 { font-size: 14px; margin: 0 0 10px; font-weight: 700; }
+    label { font-size: 12px; color: #475569; font-weight: 600; }
+    input, textarea {
+      width: 100%;
+      padding: 8px 10px;
+      font-size: 14px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      box-sizing: border-box;
+      font-family: inherit;
+    }
+    input:focus, textarea:focus {
+      outline: 2px solid #3b82f6;
+      outline-offset: -1px;
+      border-color: #3b82f6;
+    }
+    textarea {
+      min-height: 100px;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      font-size: 12px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .hint { font-size: 11px; color: #94a3b8; }
+    .btn-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 16px;
+    }
+    button {
+      padding: 9px 16px;
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #0f172a;
+      border-radius: 6px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    button.primary {
+      background: #0f172a;
+      color: #fff;
+      border-color: #0f172a;
+    }
+    button.primary:hover { background: #1e293b; }
+    button:disabled { opacity: 0.5; cursor: wait; }
+    .status {
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      margin-top: 12px;
+    }
+    .status.ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+    .status.err { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+    .status.warn { background: #fef3c7; color: #78350f; border: 1px solid #fde68a; }
+    .verdict-list { font-size: 12px; padding-left: 18px; margin: 6px 0 0; }
+    .post-info {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 13px;
+      color: #1e40af;
+      margin-bottom: 14px;
+    }
+    a { color: #3b82f6; }
+  </style>
+</head>
+<body>
+  <h1>📊 填入笔记数据</h1>
+  <p class="subtitle">从小红书后台「数据分析」复制数字 · 系统自动算 CES + 跑 7 死法识别</p>
+
+  <div id="post-info" class="post-info" style="display:none"></div>
+
+  <!-- 整段粘贴 · 自动解析 -->
+  <div class="card">
+    <h2>💡 快速方式 · 整段粘贴(推荐)</h2>
+    <label for="paste-area">从 creator 后台单笔记数据页 · 选中整段数字 · 粘贴这里</label>
+    <textarea
+      id="paste-area"
+      placeholder="如:&#10;曝光 566&#10;观看 189&#10;点赞 5&#10;评论 0&#10;收藏 2&#10;..."
+    ></textarea>
+    <div class="btn-row">
+      <button id="parse-btn" class="primary">🔍 自动解析填入下方</button>
+      <button id="clear-btn">🗑 清空</button>
+    </div>
+    <div class="hint" style="margin-top:6px;">
+      💡 也可以直接跳过 · 在下方一项项填(✏️)
+    </div>
+  </div>
+
+  <!-- 手填 12 字段 -->
+  <div class="card">
+    <h2>✏️ 数据(* 必填)</h2>
+
+    <div class="grid" style="margin-bottom:10px;">
+      <div class="field">
+        <label>曝光 <span style="color:#b91c1c">*</span></label>
+        <input type="number" id="impressions" min="0" />
+      </div>
+      <div class="field">
+        <label>观看 <span style="color:#b91c1c">*</span></label>
+        <input type="number" id="views" min="0" />
+      </div>
+      <div class="field">
+        <label>封面点击率(%)</label>
+        <input type="number" id="coverCtr" min="0" max="100" step="0.01" placeholder="留空自动算" />
+      </div>
+    </div>
+
+    <div class="grid" style="margin-bottom:10px;">
+      <div class="field">
+        <label>点赞</label>
+        <input type="number" id="likes" min="0" value="0" />
+      </div>
+      <div class="field">
+        <label>评论</label>
+        <input type="number" id="comments" min="0" value="0" />
+      </div>
+      <div class="field">
+        <label>收藏</label>
+        <input type="number" id="saves" min="0" value="0" />
+      </div>
+    </div>
+
+    <div class="grid" style="margin-bottom:10px;">
+      <div class="field">
+        <label>涨粉</label>
+        <input type="number" id="follows" min="0" value="0" />
+      </div>
+      <div class="field">
+        <label>分享</label>
+        <input type="number" id="shares" min="0" value="0" />
+      </div>
+      <div class="field">
+        <label>人均观看(秒)</label>
+        <input type="number" id="avgWatchSeconds" min="0" step="0.1" placeholder="仅视频" />
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button id="submit-btn" class="primary">📤 提交到 v3</button>
+      <button id="cancel-btn">取消</button>
+    </div>
+  </div>
+
+  <div id="status" style="display:none"></div>
+
+  <script src="metrics-form.js"></script>
+</body>
+</html>

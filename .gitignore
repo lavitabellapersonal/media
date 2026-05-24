@@ -43,6 +43,14 @@ next-env.d.ts
 /xhs-posts-v3/
 /backups/
 
+# user-generated 多媒体（image2 图卡 / video 短长视频 / audio 配音 / Remotion 模板素材）
+# 130MB+ · 不进 git · 服务器侧 STORAGE_DRIVER=local 时落本地，云端走 OSS
+/public/video/
+/public/audio/
+/public/image2/
+/public/video-templates/
+/public/uploads/
+
 # Claude
 /.claude/
 

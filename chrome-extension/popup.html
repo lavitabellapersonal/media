@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>小红书助手</title>
+  <style>
+    body {
+      width: 360px;
+      padding: 14px 14px 16px;
+      font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: #0f172a;
+      margin: 0;
+      background: #fafafa;
+    }
+    h1 {
+      font-size: 14px;
+      font-weight: 700;
+      margin: 0 0 4px;
+    }
+    .subtitle {
+      font-size: 11px;
+      color: #64748b;
+      margin: 0 0 12px;
+    }
+    .row {
+      margin: 10px 0;
+    }
+    .row label {
+      display: block;
+      font-size: 11px;
+      color: #475569;
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+    select, button, input {
+      width: 100%;
+      padding: 8px 10px;
+      font-size: 13px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: #fff;
+      box-sizing: border-box;
+      font-family: inherit;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 600;
+      transition: background 0.15s;
+    }
+    button.primary {
+      background: #0f172a;
+      color: #fff;
+      border-color: #0f172a;
+    }
+    button.primary:hover:not(:disabled) {
+      background: #1e293b;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: wait;
+    }
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      padding: 6px 10px;
+      border-radius: 5px;
+      margin-bottom: 8px;
+    }
+    .status.ok { background: #ecfdf5; color: #065f46; }
+    .status.err { background: #fef2f2; color: #b91c1c; }
+    .status.warn { background: #fef3c7; color: #78350f; }
+    .freq {
+      font-size: 11px;
+      color: #64748b;
+      margin: 4px 0 0;
+    }
+    .freq strong { color: #0f172a; }
+    .notes {
+      font-size: 11px;
+      background: #fff7ed;
+      border: 1px solid #fed7aa;
+      border-radius: 6px;
+      padding: 8px;
+      color: #7c2d12;
+      line-height: 1.6;
+      max-height: 120px;
+      overflow-y: auto;
+    }
+    .notes div { padding: 2px 0; }
+    code {
+      background: #f1f5f9;
+      padding: 1px 4px;
+      border-radius: 3px;
+      font-size: 11px;
+    }
+  </style>
+</head>
+<body>
+  <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
+    <h1 style="margin: 0;">🤖 小红书助手 v3.1.0</h1>
+    <button id="settings-btn" title="设置" style="
+      padding: 4px 8px; font-size: 12px;
+      border: 1px solid #cbd5e1; background: #fff;
+      border-radius: 6px; cursor: pointer; font-family: inherit;
+    ">⚙️</button>
+  </div>
+  <p class="subtitle">极简剪贴板助手 · 跳转后右下角弹「多步向导」<br/>
+  <strong>不点 DOM · 你拖文件 + ⌘V 粘贴</strong></p>
+
+  <div id="v3-status" class="status">检测 v3…</div>
+
+  <div class="row">
+    <label>1️⃣ 选要发布的 post</label>
+    <select id="post-select">
+      <option value="">加载中…</option>
+    </select>
+  </div>
+
+  <div id="freq-area" class="freq"></div>
+
+  <div class="row">
+    <button id="fetch-btn" class="primary" disabled>2️⃣ 准备发布材料 + 跳转小红书</button>
+  </div>
+
+  <div id="notes-area"></div>
+
+  <p class="subtitle" style="margin-top: 12px; font-size: 10px;">
+    跳转后小红书页右下角会弹「多步向导」panel<br/>
+    · 视频:7 步 · 图文:6 步 · 长文:4 步<br/>
+    · 每步 [✅ 下一步] · 标题/正文自动写剪贴板 · 你 ⌘V<br/>
+    🛡 单账号专用 · 不要登多账号轮发
+  </p>
+
+  <!-- 2026-05-22 v11 P1.D · 数据同步分区 -->
+  <hr style="border:none; border-top: 1px dashed #cbd5e1; margin: 16px 0;" />
+  <h1 style="margin-top:0">📊 数据同步(v11)</h1>
+  <p class="subtitle">把小红书后台数据回流到 v3 · 反哺生成 prompt</p>
+
+  <div class="row">
+    <label>📋 选已发布笔记同步数据</label>
+    <select id="sync-post-select">
+      <option value="">(请先打开 creator.xiaohongshu.com 笔记详情页)</option>
+    </select>
+  </div>
+
+  <div class="row" style="display:flex; gap:8px;">
+    <button id="sync-fetch-btn" class="primary" style="flex:1">📊 打开数据页 + 表单</button>
+    <button id="sync-manual-btn" style="flex:1">✏️ 直接手填</button>
+  </div>
+
+  <div id="sync-result" style="margin-top: 10px;"></div>
+
+  <p class="subtitle" style="margin-top: 12px; font-size: 10px;">
+    💡 「📊 打开数据页 + 表单」推荐:<br/>
+    后台开 creator 数据页 + 主页面开手填表单<br/>
+    复制粘贴 → 自动解析 → 一键提交<br/>
+    系统自动跑 7 死法 + CES > 30 反哺样本库
+  </p>
+
+  <script src="popup.js"></script>
+</body>
+</html>

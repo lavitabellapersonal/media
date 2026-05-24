@@ -1,0 +1,155 @@
+# 2026-05-24 v13 · v3 系统生产部署 compose
+#
+# 用法:
+#   1. cp .env.production.example .env.production · 填真实 secrets
+#   2. docker compose --env-file .env.production up -d
+#   3. docker compose logs -f web | worker | postgres
+#
+# 架构:
+#   - web · N 副本(默认 1)· ROLE=web · 跳过 cron · 跑 Next.js
+#   - worker · 1 副本(固定)· ROLE=worker · 跑 cron · 也跑 Next.js(让 trpc 内部调用统一栈)
+#   - postgres · 1 副本 · docker volume 持久化
+#   - caddy · 反代 + HTTPS(Let's Encrypt 自动)
+#
+# 资源:
+#   - 整个栈 4C8G ECS 跑得动(web 2G + worker 1.5G + postgres 1G + caddy 200M)
+
+version: '3.9'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-xhs}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-xhs_v3}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    # 不暴露端口(只在 internal network · web/worker 通过 service name 访问)
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-xhs}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  web:
+    image: ${WEB_IMAGE:-xhs-v3:latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ROLE: web
+      NODE_ENV: production
+      PROJECT_ROOT: /app
+      DATABASE_URL: postgres://${POSTGRES_USER:-xhs}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-xhs_v3}
+      SESSION_SECRET: ${SESSION_SECRET}
+      ADMIN_USERNAMES: ${ADMIN_USERNAMES}
+      # LLM / TTS / 检索
+      XHS_API_KEY: ${XHS_API_KEY}
+      XHS_API_BASE: ${XHS_API_BASE:-https://www.gigacoder.org/api}
+      MINIMAX_API_KEY: ${MINIMAX_API_KEY:-}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      # 存储
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-aliyun-oss}
+      ALIYUN_OSS_ACCESS_KEY_ID: ${ALIYUN_OSS_ACCESS_KEY_ID:-}
+      ALIYUN_OSS_ACCESS_KEY_SECRET: ${ALIYUN_OSS_ACCESS_KEY_SECRET:-}
+      ALIYUN_OSS_BUCKET: ${ALIYUN_OSS_BUCKET:-}
+      ALIYUN_OSS_REGION: ${ALIYUN_OSS_REGION:-oss-cn-hangzhou}
+      ALIYUN_OSS_INTERNAL: ${ALIYUN_OSS_INTERNAL:-true}
+      ALIYUN_OSS_CDN_DOMAIN: ${ALIYUN_OSS_CDN_DOMAIN:-}
+    volumes:
+      # public/uploads 等本地暂存目录(prod 模式仍可作 OSS upload 的缓冲)
+      - app-uploads:/app/public/uploads
+      - app-video:/app/public/video
+      - app-audio:/app/public/audio
+      - app-image2:/app/public/image2
+    networks:
+      - internal
+      - external
+    # 不直接暴露 3003 · 通过 caddy 反代
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:3003/login || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  worker:
+    image: ${WEB_IMAGE:-xhs-v3:latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    environment:
+      # ★ 关键:ROLE=worker · cron 只在此实例注册(防多实例重复跑)
+      ROLE: worker
+      NODE_ENV: production
+      PROJECT_ROOT: /app
+      DATABASE_URL: postgres://${POSTGRES_USER:-xhs}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-xhs_v3}
+      SESSION_SECRET: ${SESSION_SECRET}
+      ADMIN_USERNAMES: ${ADMIN_USERNAMES}
+      XHS_API_KEY: ${XHS_API_KEY}
+      XHS_API_BASE: ${XHS_API_BASE:-https://www.gigacoder.org/api}
+      MINIMAX_API_KEY: ${MINIMAX_API_KEY:-}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-aliyun-oss}
+      ALIYUN_OSS_ACCESS_KEY_ID: ${ALIYUN_OSS_ACCESS_KEY_ID:-}
+      ALIYUN_OSS_ACCESS_KEY_SECRET: ${ALIYUN_OSS_ACCESS_KEY_SECRET:-}
+      ALIYUN_OSS_BUCKET: ${ALIYUN_OSS_BUCKET:-}
+      ALIYUN_OSS_REGION: ${ALIYUN_OSS_REGION:-oss-cn-hangzhou}
+      ALIYUN_OSS_INTERNAL: ${ALIYUN_OSS_INTERNAL:-true}
+      ALIYUN_OSS_CDN_DOMAIN: ${ALIYUN_OSS_CDN_DOMAIN:-}
+    volumes:
+      - app-uploads:/app/public/uploads
+      - app-video:/app/public/video
+      - app-audio:/app/public/audio
+      - app-image2:/app/public/image2
+    networks:
+      - internal
+    # worker 不需要被外部访问 · 只跑 cron · 但仍开 web 让 trpc 调用统一
+    # 想严格隔离 · 可改 CMD 跑专门的 worker script
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      - web
+    environment:
+      DOMAIN: ${DOMAIN}
+      EMAIL: ${EMAIL}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - external
+
+networks:
+  internal:
+    driver: bridge
+  external:
+    driver: bridge
+
+volumes:
+  postgres-data:
+  app-uploads:
+  app-video:
+  app-audio:
+  app-image2:
+  caddy-data:
+  caddy-config:

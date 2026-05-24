@@ -1,9 +1,5 @@
-// Prisma schema · v0.2 initial
-// 纪律：严禁手写 SQL；所有变更通过 `npx prisma migrate dev --name <desc>` 生成迁移
-
 generator client {
   provider = "prisma-client-js"
-  // output 路径走 @prisma/client 默认（node_modules/.prisma/client）
 }
 
 datasource db {
@@ -11,69 +7,98 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// ============================================================
-// Enums
-// ============================================================
-
-enum PostStatus {
-  brief // 选题已确认，未生成
-  draft // 初稿（AI 已生成，在编辑器）
-  polishing // 去 AI 味调整中
-  ready // 预览通过，待发布
-  published // 已发布
-  archived // 归档
-}
-
-enum Skeleton {
-  hpss_i        @map("hpss-i") // 钩子-痛点-故事-方案-互动
-  list // 清单流
-  anti_tutorial @map("anti-tutorial") // 避坑流
-  case_study    @map("case-study") // 复盘流
-}
-
-// ============================================================
-// Models
-// ============================================================
-
 /// Phase 3 · 登录用户（一个用户 owns 多个小红书 Account 人设）
 model User {
-  id           String   @id @default(cuid())
-  username     String   @unique
-  passwordHash String
-  displayName  String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-
-  accounts        Account[]
-  agentRuns       AgentRun[]
-  preferences     UserPreference[]
-  feedbackEvents  FeedbackEvent[]
+  id             String           @id @default(cuid())
+  username       String           @unique
+  passwordHash   String
+  displayName    String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  accounts       Account[]
+  agentRuns      AgentRun[]
+  ChatSession    ChatSession[]
+  feedbackEvents FeedbackEvent[]
+  preferences    UserPreference[]
+  apiTokens      ApiToken[]
 
   @@index([username])
 }
 
-model Account {
+/// 2026-05-24 v13 P0.2 · 邀请码注册系统
+/// 用途:多用户 SaaS 部署后 · admin 生成邀请码 · 发给团队成员 · 防陌生人随便注册
+/// 一次性使用 · 默认 7 天过期 · 可撤销
+model InviteCode {
+  id              String    @id @default(cuid())
+  /// 12 位易读 · 形如 "XHS-7K2M-9PQR"(防截屏猜不到)
+  code            String    @unique
+  /// 谁生成的(admin 用户 ID)
+  createdByUserId String
+  /// 用了之后绑哪个用户
+  usedByUserId    String?
+  usedAt          DateTime?
+  expiresAt       DateTime
+  revoked         Boolean   @default(false)
+  /// admin 备注:发给谁(如「张三 · 13800138000」)· 方便回溯
+  note            String?
+  createdAt       DateTime  @default(now())
+
+  @@index([code, revoked])
+  @@index([createdByUserId])
+}
+
+/// 2026-05-23 v11 P2 · 浏览器扩展 / 第三方应用用的 API Token
+/// 设计:
+///   - token 字段存 hash(SHA-256 + salt 一起) · 数据库泄露不导致 token 泄露
+///   - 明文 token 只在 createToken mutation 返回一次 · 用户必须保存
+///   - lastUsedAt 跟踪使用情况 · UI 可以显示
+///   - revoked=true 表示软删除 · 保留记录方便审计
+model ApiToken {
   id          String   @id @default(cuid())
-  name        String // 展示名，如"奇哥讲AI"
-  slogan      String
-  positioning String // 一句话定位
-  audience    String // 目标受众
-  voice       String // 语调/风格
-  niches      String[] // 主打话题方向
-  avoidList   String[] // 雷区
-  goals       String // 阶段目标
-  isDefault   Boolean  @default(false) // 顶栏默认选中的账号
+  userId      String
+  /// token 的 SHA-256 hex(64 字符)· 不存明文
+  tokenHash   String   @unique
+  /// 用户起的标签(如「我的 Mac · Chrome」)
+  label       String
+  revoked     Boolean  @default(false)
+  lastUsedAt  DateTime?
   createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([userId])
+  @@index([tokenHash, revoked])
+}
+
+model Account {
+  id                   String               @id @default(cuid())
+  name                 String
+  slogan               String
+  positioning          String
+  audience             String
+  voice                String
+  niches               String[]
+  avoidList            String[]
+  goals                String
+  isDefault            Boolean              @default(false)
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
   /// Phase 3: 归属用户
-  userId String
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  posts               Post[]
-  insights            DailyInsight[]
-  snapshots           MetricsSnapshot[]
-  bannedWordsOverride BannedWordsOverride?
+  userId               String
+  minimaxVoiceClonedAt DateTime?
+  minimaxVoiceId       String?
+  minimaxVoiceLabel    String?
+  /// 2026-05-17 v3 选题升级 · niche 语义关键词集 · LLM 一次性算
+  /// 结构: { "AI 写周报": ["AI", "ChatGPT", "周报", "汇报", "职场", ...], ... }
+  /// 30 天 cache · 比硬字典 NICHE_KW 更宽泛 · listNicheCoverage 用这个做匹配
+  nicheKeywords          Json?
+  nicheKeywordsUpdatedAt DateTime?
+  user                 User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bannedWordsOverride  BannedWordsOverride?
+  ChatSession          ChatSession[]
+  insights             DailyInsight[]
+  snapshots            MetricsSnapshot[]
+  posts                Post[]
+  xhsTrends            XhsTrendSnapshot[]
 
   @@index([isDefault])
   @@index([userId])
@@ -81,72 +106,149 @@ model Account {
 }
 
 model Post {
-  id        String  @id // 保留 "post-XX" 格式，或 cuid()
-  accountId String
-  account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
-
-  title String
-  theme String // 图卡主题 id: warm-minimal / dark-tech / ...
-  body  String   @db.Text // 小红书正文
-  tags  String[] // 标签
-  info  String? // 笔记辅助信息
-
-  status      PostStatus @default(draft)
-  skeleton    Skeleton?
-  publishedAt DateTime?
-  postNotes   String? // 用户主观复盘
-  buildsOn    String? // 延续的 post id
-  aigcLabeled Boolean    @default(false) // 是否标识为 AI 合成
-
-  // 复杂嵌套结构用 JSON（CardData[] / Brief / SelfCheck / CriticResult）
-  cards     Json // CardData[]
-  brief     Json? // { topic, angle, points[], audience, skeleton, insights[] }
-  selfCheck Json? // { timeAnchor, numberAnchor, brandAnchor, selfMock, skeletonUsed }
-  critic    Json? // CriticResult（最近一次）
-
-  // 后台数据截图（仍用文件系统，DB 只存索引）
+  id                  String            @id
+  accountId           String
+  title               String
+  theme               String
+  body                String
+  tags                String[]
+  info                String?
+  status              PostStatus        @default(draft)
+  skeleton            Skeleton?
+  publishedAt         DateTime?
+  postNotes           String?
+  buildsOn            String?
+  aigcLabeled         Boolean           @default(false)
+  cards               Json
+  brief               Json?
+  selfCheck           Json?
+  critic              Json?
+  /// 2026-05-20 v9 P0.6 · 9 维度发布前评分器结果
+  /// JSON 结构: { total: number(0-100), dimensions: {topic_need, title_click, cover_first, body_struct, save_value, evidence, interaction, keyword, compliance, ...各项分}, issues: string[], suggestions: string[], scoredAt }
+  /// 软阈值:< 70 在 confirm_publish 显黄牌警告 · 不阻断 markPublished
+  qualityScore        Json?
   screenshotExt       String?
   screenshotUpdatedAt DateTime?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  // 2026-05-12 大重构:把 mediaType+imageMode 合并成 contentForm 单字段(5 种形式)
+  // 2026-05-19 v8 视频架构重构:短/长视频合并为 video · videoType 分 4 种子类型
+  // - text         · 纯文字
+  // - image_cards  · 文字+图卡(原 mediaType=image + imageMode=cards)
+  // - image_ai     · 文字+AI 演示图(原 mediaType=image + imageMode=image2),重做配图方向
+  // - video        · 视频(2026-05-19 新 · 合并短/长视频)· 必填 videoType
+  // - short_video  · [legacy] 老 post 兼容 · 新 post 不再使用
+  // - long_video   · [legacy] 老 post 兼容 · 新 post 不再使用
+  contentForm         ContentForm       @default(image_cards)
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  /// 2026-05-19 v8 新 · contentForm=video 时必填 · 决定渲染管线
+  /// - classic_text_overlay · Hyperframes · 背景图+大字(v6 三档 news/guide/story)
+  /// - ppt_diagram          · Remotion · PPT 图解模板库(flow/matrix/pyramid/funnel/callout)
+  /// - screen_demo          · Hyperframes 扩展 · 系统演示(browser/ide/terminal/chat)
+  /// - tools_list           · Remotion · 多工具卡片清单(原 long_video)
+  videoType           VideoType?
 
-  metrics PostMetrics?
+  // 视频相关(v2 remotion 残留字段,Stage C/D 复用 — 不动)
+  videoDurationSec    Float?
+  videoProps          Json?
+  videoRenderError    String?
+  videoRenderStatus   VideoRenderStatus @default(idle)
+  videoRenderedAt     DateTime?
+  videoUrl            String?
+
+  // image_ai 分镜计划:[{id, type, purpose, prompt_zh, imageUrl?}, ...]
+  // type ∈ before_after / output_showcase / product_demo / scene
+  scenePlan           Json?
+
+  // imageUrls: 相对 /public 的路径列表,如 ["image2/post-49/0.png"]
+  // imagePrompts: [{prompt, revisedPrompt, model}] 记录 agent 写的 prompt 与 GigaCoder 改写后的 prompt
+  imageUrls           String[]          @default([])
+  imagePrompts        Json?
+
+  /// 2026-05-16 v1 · Minimax TTS 配音
+  /// 相对 /public 的 mp3 路径,如 "audio/post-54/narration.mp3"
+  /// short_video 渲染时 ffmpeg 合成 MP4+MP3;long_video 直接填 Remotion VideoProps.audioSrc
+  voiceNarrationUrl   String?
+  voiceNarrationLen   Int?              // 音频时长 ms
+  voiceNarrationGeneratedAt DateTime?
+
+  /// 2026-05-17 v2 · short_video 升级 · AI 生成封面图(gpt-image-2)
+  /// 相对 /public 的 png 路径,如 "/video/post-55/cover.png"
+  /// 发布时同步到 XHS_POSTS_DIR/{postId}/cover.png 给小红书发布用
+  coverImageUrl       String?
+  coverImagePrompt    String?           // LLM 给 gpt-image-2 的 prompt,留存复跑/调试
+
+  ChatSession         ChatSession?
+  account             Account           @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  metrics             PostMetrics?
+  agentRun            AgentRun?         @relation("AgentRunPost")
 
   @@index([accountId, status])
   @@index([accountId, publishedAt])
+  @@index([accountId, contentForm, status])
 }
 
 model PostMetrics {
-  postId String @id
-  post   Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
-
-  // 小红书后台 9 项原始指标
-  impressions     Int? // 曝光
-  views           Int? // 观看
-  coverCtr        Float? // 封面点击率（百分比数值 12.5 = 12.5%）
-  likes           Int? // 点赞
-  comments        Int? // 评论
-  saves           Int? // 收藏
-  follows         Int? // 涨粉
-  shares          Int? // 分享
-  avgWatchSeconds Float? // 人均观看时长（秒）
-
-  source     String? // 'manual' | 'ocr'
-  recordedAt DateTime @default(now())
+  postId          String   @id
+  impressions     Int?
+  views           Int?
+  coverCtr        Float?
+  likes           Int?
+  comments        Int?
+  saves           Int?
+  follows         Int?
+  shares          Int?
+  avgWatchSeconds Float?
+  source          String?
+  recordedAt      DateTime @default(now())
+  /// 2026-05-20 v9 P1.7 · CES 综合分 · 公式:点赞×1 + 收藏×1 + 评论×4 + 转发×4 + 关注×8
+  /// 分级:普通 < 500 · 优质 500-3000 · 小爆款 3000-10k · 大爆款 10k-50k · 现象级 > 50k
+  cesScore        Float?
+  post            Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
 }
 
 model BannedWordsOverride {
-  id        String   @id @default(cuid())
-  accountId String?  @unique // null = 全局；非空 = 按账号覆盖
-  account   Account? @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  id                String   @id @default(cuid())
+  accountId         String?  @unique
+  disabledWords     String[]
+  severityOverrides Json
+  customWords       Json
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  account           Account? @relation(fields: [accountId], references: [id], onDelete: Cascade)
+}
 
-  disabledWords     String[] // 用户禁用的词（不检测）
-  severityOverrides Json // Record<word, severity>
-  customWords       Json // { word, severity }[]
+/// 2026-05-20 v10 · 真实小红书爆款笔记样本库
+/// 用途:每次 generatePost 时按 vertical 路由,挑 2-3 篇拼到 prompt 最前面 · few-shot 让 LLM 学不规则节奏
+/// 数据源:
+///   - 'seed'      手工 + Web 爬虫挑选的种子(20 篇)· manualVerified=true · 优先参与 few-shot
+///   - 'self_top'  自家账号 cesScore > 30 的 published post 自动反哺 · 默认 manualVerified=false
+///   - 'manual'    用户在 UI 主动「收藏为参考样本」(后续 P1)
+model HumanSample {
+  id             String   @id @default(cuid())
+  /// null = 全局共享样本(seed 种子默认走这个)· 非 null = 仅该账号可用
+  accountId      String?
+  source         String   // 'seed' | 'self_top' | 'manual'
+  /// vertical 跟 lib/vertical-module.ts 的 8 个赛道对齐
+  vertical       String   // knowledge_ai / beauty / travel / food / fashion / baby / home / fitness / generic
+  skeleton       String?  // hpss-i / list / anti-tutorial / case-study
+  /// 开头模式标签 · 配合调研的 6 类
+  openingStyle   String?  // 反差吐槽 / 痛点疑问 / 数字钩子 / 直接动作 / 共鸣金句 / 场景叙事
+  title          String
+  /// 截 500 字 · 节奏感最强的中段(完整 body 太长会撑爆 prompt token)
+  body           String
+  ces            Float?
+  saves          Int?
+  notes          String?  // 人工备注 · "这篇开头节奏特别好"
+  /// 自动反哺(source=self_top)的需手动 verify 才参与 few-shot · 避免低质 Top 污染
+  manualVerified Boolean  @default(false)
+  /// 启用开关 · false 表示禁用(不参与 few-shot)· 用户在管理 UI 切
+  enabled        Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  @@index([vertical, manualVerified, enabled])
+  @@index([accountId])
 }
 
 /// Phase 2.5 · 每日指标快照：用于日差分析
@@ -154,76 +256,67 @@ model BannedWordsOverride {
 model MetricsSnapshot {
   id        String   @id @default(cuid())
   accountId String
-  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  date      String   // YYYY-MM-DD（按本地时区）
-  rows      Json     // 导入时原始归一化 rows：[{postId, title, impressions, likes, saves, comments, shares, follows, views, coverCtr, avgWatchSeconds, ces}]
+  date      String
+  rows      Json
   createdAt DateTime @default(now())
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
   @@unique([accountId, date])
   @@index([accountId, createdAt])
 }
 
 model DailyInsight {
-  id        String  @id @default(cuid())
-  date      String // YYYY-MM-DD
-  accountId String
-  account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
-
-  summary       String   @db.Text // 当期总结
-  topPerformers String[] // post id 列表
-  suggestions   Json // { do: string[], avoid: string[], tryNew: string[] }
-
-  createdAt DateTime @default(now())
+  id            String   @id @default(cuid())
+  date          String
+  accountId     String
+  summary       String
+  topPerformers String[]
+  suggestions   Json
+  createdAt     DateTime @default(now())
+  account       Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
   @@unique([date, accountId])
   @@index([accountId, createdAt])
 }
 
-// ============================================================
-// v3 Phase A · Agent 运行时（情节记忆 + 反馈 + 偏好）
-// 注：embedding 表（PostEmbedding）等 Phase B 启用 pgvector 时再加
-// ============================================================
-
 /// 情节记忆：每次 agent 跑了什么、想了什么。一次 user message 触发一个 run。
+/// v3:让 AgentRun 兼任 v2 ChatSession 角色:1:1 绑 Post + 6 步工作流 + sidebar 标题。
 model AgentRun {
-  id          String   @id @default(cuid())
-  userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  /// 可选：如果该 run 跟某个 Account / Post 有关
-  accountId   String?
-  postId      String?
-
+  id             String      @id @default(cuid())
+  userId         String
+  /// 可选：如果该 run 跟某个 Account 有关
+  accountId      String?
+  /// 1:1 Post 关联(v3 让 AgentRun 兼任 v2 ChatSession 的角色)
+  postId         String?     @unique
+  post           Post?       @relation("AgentRunPost", fields: [postId], references: [id], onDelete: SetNull)
   /// 用户最初的指令 / 触发原因
-  goal        String   @db.Text
-
+  goal           String
+  /// sidebar 显示用的会话标题(默认从 goal 切片;用户可改)
+  title          String      @default("新对话")
+  /// 当前 6 步工作流位置
+  currentStep    ChatStep    @default(brief)
+  /// session-level meta:mediaType / mode(cards|image2) / imageMode 等
+  meta           Json        @default("{}")
   /// agent 跑哪类任务（'topic' | 'write' | 'publish_prep' | 'orchestrator' | 'misc'）
-  kind        String   @default("orchestrator")
-
+  kind           String      @default("orchestrator")
   /// 跑这次用的 system prompt（snapshot，方便日后 replay）
-  systemMsg   String?  @db.Text
-
+  systemMsg      String?
   /// 'running' | 'paused_for_user' | 'completed' | 'failed' | 'cancelled'
-  status      String   @default("running")
-
+  status         String      @default("running")
   /// 暂停时存的 question（kind='paused_for_user' 时有值）
   pausedQuestion Json?
-
   /// 最终交付物（zod-validated 段间 hand-off 数据 / 文本回复 / 工件链接）
-  finalAnswer Json?
-
+  finalAnswer    Json?
   /// 失败原因
-  errorMsg    String?  @db.Text
-
+  errorMsg       String?
   /// 累计资源消耗
-  totalTokens Int      @default(0)
-  totalMs     Int      @default(0)
-  totalCostUsd Float   @default(0)
-
-  steps       AgentStep[]
-
-  createdAt   DateTime @default(now())
-  endedAt     DateTime?
+  totalTokens    Int         @default(0)
+  totalMs        Int         @default(0)
+  totalCostUsd   Float       @default(0)
+  createdAt      DateTime    @default(now())
+  endedAt        DateTime?
+  user           User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  steps          AgentStep[]
 
   @@index([userId, createdAt])
   @@index([userId, status])
@@ -234,31 +327,23 @@ model AgentRun {
 model AgentStep {
   id        String   @id @default(cuid())
   runId     String
-  run       AgentRun @relation(fields: [runId], references: [id], onDelete: Cascade)
-
   /// 单调递增；同一 run 内唯一
   index     Int
-
   /// 'thought' | 'tool_call' | 'tool_result' | 'user_input' | 'assistant_text' | 'error'
   type      String
-
   /// tool_call / tool_result 时填
   toolName  String?
-
   /// 完整输入（tool_call 的 args，user_input 的回复，等）
   input     Json?
-
   /// 完整输出
   output    Json?
-
   /// LLM call 才有 token / ms
   tokens    Int      @default(0)
   ms        Int      @default(0)
-
   /// 错误时
-  errorMsg  String?  @db.Text
-
+  errorMsg  String?
   createdAt DateTime @default(now())
+  run       AgentRun @relation(fields: [runId], references: [id], onDelete: Cascade)
 
   @@unique([runId, index])
   @@index([runId])
@@ -270,21 +355,16 @@ model AgentStep {
 model UserPreference {
   id        String   @id @default(cuid())
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-
   /// 'critic.reject' | 'style.preference' | 'workflow.shortcut' 等
   scope     String
-
   /// 具体 key（如 'pattern_首先其次' / 'preferred_skeleton'）
   key       String
-
   /// 学到的值（如 { count: 12, severity: 'high', confidence: 0.9 }）
   value     Json
-
   /// 这条偏好基于哪些事件得出的（用于回溯 / 撤销）
-  evidence  Json     @default("[]")  // [{eventId, postId, eventAt}]
-
+  evidence  Json     @default("[]")
   updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, scope, key])
   @@index([userId, scope])
@@ -295,21 +375,156 @@ model UserPreference {
 model FeedbackEvent {
   id        String   @id @default(cuid())
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-
   /// 关联的 agent run / step（可选）
   runId     String?
   stepId    String?
-
   /// 'critic_diff_accept' | 'critic_diff_reject' | 'thumb_up' | 'thumb_down'
   /// | 'undo' | 'rerun_step' | 'manual_edit_distance' | 'tool_skip'
   kind      String
-
   /// 任意附加内容
   payload   Json     @default("{}")
-
   createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, kind, createdAt])
   @@index([runId])
+}
+
+model ChatMessage {
+  id          String      @id
+  sessionId   String
+  type        ChatMsgType
+  content     String?
+  toolName    String?
+  toolInput   Json?
+  toolOutput  Json?
+  step        ChatStep?
+  tokens      Int         @default(0)
+  ms          Int         @default(0)
+  errorMsg    String?
+  createdAt   DateTime    @default(now())
+  ChatSession ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
+}
+
+model ChatSession {
+  id          String            @id
+  userId      String
+  accountId   String
+  postId      String?           @unique
+  title       String            @default("新对话")
+  currentStep ChatStep          @default(brief)
+  status      ChatSessionStatus @default(active)
+  meta        Json              @default("{}")
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime
+  ChatMessage ChatMessage[]
+  Account     Account           @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  Post        Post?             @relation(fields: [postId], references: [id])
+  User        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, status])
+  @@index([userId, accountId, updatedAt])
+}
+
+enum PostStatus {
+  brief
+  draft
+  polishing
+  ready
+  published
+  archived
+}
+
+enum Skeleton {
+  hpss_i        @map("hpss-i")
+  list
+  anti_tutorial @map("anti-tutorial")
+  case_study    @map("case-study")
+}
+
+/// 智能创作 6 步工作流(v3 把 v2 ChatSession.currentStep 搬到 AgentRun)
+enum ChatStep {
+  brief
+  mediaType
+  generate
+  media
+  publish
+  review
+}
+
+enum ChatMsgType {
+  user
+  assistant
+  thought
+  tool_call
+  tool_result
+  step_change
+}
+
+enum ChatSessionStatus {
+  active
+  done
+  abandoned
+}
+
+/// 2026-05-14 · 小红书热点信号快照
+/// 因为小红书没有开放 API + 自建爬虫风控严,系统不直接抓取。
+/// 由用户在 chat 里粘贴一坨标题(任意格式),系统解析后存这里,
+/// agent 在选题阶段读取作为"小红书外部信号"素材,跟通用 web 的 deerflow 互补。
+/// 跨 session 累积,30 天滚动窗口。
+///
+/// 2026-05-24 v11 · accountId 改为 optional(支持 global Top 20 热点)
+///   - accountId=null + source='daily_global' → 全局每日 Top 20 热点(给所有账号共享)
+///   - accountId=null + source='tavily'/'serpapi' → 自动抓取(可能跨账号)
+///   - accountId 非空 → 用户粘贴的私有素材(per-account)
+model XhsTrendSnapshot {
+  id          String   @id @default(cuid())
+  /// 2026-05-24 v11 · null = 全局共享(daily_global)· 非空 = 私有 (user_paste)
+  accountId   String?
+  /// 'user_paste'   · 用户对话框粘贴(per-account)
+  /// 'daily_global' · 每日 cron 抓取的全平台 Top 20(global · 2026-05-24 新)
+  /// 'tavily'       · Tavily 自动抓取
+  /// 'serpapi'      · SerpAPI 自动抓取
+  source      String   @default("user_paste")
+  /// 解析后的标题数组,每条 5-60 字
+  titles      String[]
+  /// 原始粘贴内容(给 agent 看上下文)
+  rawText     String?
+  /// 用户给的提示词(比如"AI 简历"/"AI 副业"),帮 agent 知道这批是搜什么的
+  query       String?
+  capturedAt  DateTime @default(now())
+  account     Account? @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, capturedAt])
+  @@index([source, capturedAt])
+}
+
+/// 2026-05-12 大重构:5 种自媒体形式合并字段
+/// 2026-05-19 v8 视频架构重构:5 → 4 · 短/长视频合并为 video
+/// 取代旧的 mediaType(image/video) + imageMode(cards/image2) 2×2 表达
+enum ContentForm {
+  text          // 形式 1 · 纯文字文章
+  image_cards   // 形式 2 · 正文 + 图卡(原 image+cards)
+  image_ai      // 形式 3 · 正文 + AI 演示图(原 image+image2,重做配图方向)
+  video         // 形式 4 · 视频(2026-05-19 v8 新 · 合并短/长视频 · 由 videoType 分 4 种风格)
+  short_video   // [legacy] 老 post 兼容 · 数据迁移到 video + videoType=classic_text_overlay
+  long_video    // [legacy] 老 post 兼容 · 数据迁移到 video + videoType=tools_list
+}
+
+/// 2026-05-19 v8 视频架构重构 · 4 种视频风格(contentForm=video 时分支用)
+enum VideoType {
+  classic_text_overlay  // 经典背景图+大字 · Hyperframes · v6 三档 news/guide/story
+  ppt_diagram           // PPT 图解风 · Remotion · 5 种 diagram 模板
+  screen_demo           // 系统演示风 · Hyperframes 扩展 · 4 种 chrome 模拟
+  tools_list            // 工具盘点风 · Remotion · 多工具卡片清单(原 long_video)
+}
+
+enum VideoRenderStatus {
+  idle
+  queued
+  rendering
+  done
+  failed
 }

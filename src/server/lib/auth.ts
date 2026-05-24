@@ -75,13 +75,15 @@ export function buildSetCookie(value: string, opts: {
   sameSite?: 'Lax' | 'Strict' | 'None';
   secure?: boolean;
 } = {}): string {
+  const isProd = process.env.NODE_ENV === 'production';
   const {
     maxAge = DEFAULT_TTL_SECONDS,
     path = '/',
     httpOnly = true,
-    sameSite = 'Lax',
-    // 本地 dev 走 http，不强制 secure；生产再 env 控制
-    secure = process.env.NODE_ENV === 'production',
+    // 2026-05-24 v13 P0.4 · prod 模式强制 SameSite=Strict(防 CSRF) · dev 仍 Lax(方便扩展跨域 fetch)
+    sameSite = isProd ? 'Strict' : 'Lax',
+    // 本地 dev 走 http,不强制 secure;生产 https 强制 Secure
+    secure = isProd,
   } = opts;
   const parts = [
     `${SESSION_COOKIE_NAME}=${value}`,
@@ -103,4 +105,39 @@ export function readSessionCookie(cookieHeader: string | null | undefined): stri
   if (!cookieHeader) return null;
   const m = cookieHeader.match(new RegExp(`(?:^|;\\s*)${SESSION_COOKIE_NAME}=([^;]+)`));
   return m ? decodeURIComponent(m[1]) : null;
+}
+
+// ============================================================
+// 2026-05-23 v11 P2 · API Token(浏览器扩展 / 第三方应用用)
+// ============================================================
+
+/** Token 前缀 · 便于用户识别(也防止泄漏到代码里时容易扫到) */
+export const API_TOKEN_PREFIX = 'xhs_ext_';
+
+/**
+ * 生成一个新 API token(明文)· 调用 createToken 时给用户看一次
+ * 格式:xhs_ext_<48 字符 base64url>
+ */
+export function generateApiToken(): string {
+  const bytes = crypto.randomBytes(36); // 36 字节 → base64url 48 字符
+  const raw = bytes.toString('base64url');
+  return `${API_TOKEN_PREFIX}${raw}`;
+}
+
+/** 对 token 做 SHA-256 hash · 存数据库(数据库泄露不会泄露 token) */
+export function hashApiToken(token: string): string {
+  return crypto.createHash('sha256').update(token, 'utf8').digest('hex');
+}
+
+/**
+ * 从 Authorization 头部提取 Bearer token
+ * 格式:Authorization: Bearer xhs_ext_xxxxxxx
+ */
+export function readBearerToken(authHeader: string | null | undefined): string | null {
+  if (!authHeader) return null;
+  const m = authHeader.match(/^Bearer\s+(.+)$/i);
+  if (!m) return null;
+  const token = m[1].trim();
+  if (!token.startsWith(API_TOKEN_PREFIX)) return null;
+  return token;
 }

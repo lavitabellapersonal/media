@@ -155,6 +155,151 @@ export function buildQueryTools(ctx: AgentCtx) {
       },
     }),
 
+    /** 每个 niche 的"已发覆盖度":告诉 agent 哪些 niche 还荒着,避免选题套路化
+     *
+     * 2026-05-17 v3 升级:抛弃 NICHE_KW 静态字典(13 项写死),改用 Account.nicheKeywords
+     * (LLM 一次性算的宽泛语义词集,30 天 cache)· 用户反馈"宽泛些,AI+职场都行"。
+     */
+    listNicheCoverage: tool({
+      description:
+        '统计当前账号每个 niche 的"已发篇数"分布。识别哪些 niche 已饱和(postCount >= 2)、哪些还荒着(postCount = 0/1)。' +
+        '用于选题阶段确保探索覆盖度,避免反复推荐同一类主题(如周报/求职已 2 篇就别再推)。' +
+        '2026-05-17 v3 · 改用 LLM 算的语义关键词集(Account.nicheKeywords · 30 天 cache · 比硬字典宽泛得多)。' +
+        '返回 [{niche, postCount, avgCes, daysSinceLastPost, examplePostIds}]',
+      inputSchema: z.object({}),
+      execute: async () => {
+        const acc = await ctx.prisma.account.findFirst({
+          where: { id: ctx.accountId, userId: ctx.userId },
+        });
+        if (!acc) return [];
+
+        const posts = await ctx.prisma.post.findMany({
+          where: { accountId: ctx.accountId, status: 'published' },
+          include: { metrics: true },
+          orderBy: { publishedAt: 'desc' },
+        });
+
+        // 2026-05-17 v3 · 拉 LLM 算的宽泛语义关键词集(30 天 cache · 失败兜底用 niche 字面)
+        const { getOrComputeNicheKeywords } = await import(
+          '@/lib/account/niche-keywords'
+        );
+        const { keywords: kwMap } = await getOrComputeNicheKeywords(
+          ctx.prisma,
+          ctx.accountId,
+        );
+
+        return acc.niches.map((niche) => {
+          // niceKeywords:LLM 算的语义词集 · 兜底用 niche 字面拆出来的 head
+          const cached = kwMap[niche] ?? [];
+          const head = niche.split(/[（(]/, 1)[0].trim();
+          const niceKeywords =
+            cached.length > 0 ? cached : [head, niche.trim()].filter(Boolean);
+
+          const matched = posts.filter((p) =>
+            niceKeywords.some(
+              (kw) =>
+                kw.length >= 2 &&
+                (p.title.includes(kw) || p.body.includes(kw)),
+            ),
+          );
+
+          // 算这批 post 的 CES 均值
+          const cesSum = matched.reduce((s, p) => {
+            const m = p.metrics;
+            if (!m) return s;
+            return (
+              s +
+              (m.likes ?? 0) +
+              (m.saves ?? 0) +
+              (m.comments ?? 0) * 4 +
+              (m.shares ?? 0) * 4 +
+              (m.follows ?? 0) * 8
+            );
+          }, 0);
+          const avgCes =
+            matched.length > 0 ? Math.round(cesSum / matched.length) : null;
+
+          const lastPub = matched[0]?.publishedAt;
+          const daysAgo = lastPub
+            ? Math.floor(
+                (Date.now() - new Date(lastPub).getTime()) / 86_400_000,
+              )
+            : null;
+
+          return {
+            niche,
+            postCount: matched.length,
+            avgCes,
+            daysSinceLastPost: daysAgo,
+            examplePostIds: matched.slice(0, 3).map((p) => p.id),
+          };
+        });
+      },
+    }),
+
+    /** 跨 session 记忆:最近你自己推过的选题列表(避免重复推荐) */
+    listRecentSuggestedOptions: tool({
+      description:
+        '查询最近 N 次 agent 给用户推过的选题候选(从 AgentRun.pausedQuestion.options 抽取)。' +
+        '用于选题阶段避免跨 session 重复推荐:就算用户没选,推过 5 次的题就别再推了。' +
+        '返回 [{runId, createdAt, options[]}]——按时间倒序,最近的在前。',
+      inputSchema: z.object({
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(50)
+          .default(20)
+          .describe('返回多少个 option 字符串,默认 20'),
+      }),
+      execute: async ({ limit }) => {
+        // 拉最近 50 个 run,内存里 filter pausedQuestion null
+        // (prisma Json 字段 NULL filter type 比较烦,用 JS filter 更简洁)
+        const runs = await ctx.prisma.agentRun.findMany({
+          where: {
+            userId: ctx.userId,
+            accountId: ctx.accountId,
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 50,
+          select: {
+            id: true,
+            createdAt: true,
+            pausedQuestion: true,
+          },
+        });
+
+        const out: { runId: string; createdAt: string; option: string }[] = [];
+        for (const r of runs) {
+          const pq = r.pausedQuestion as
+            | { options?: unknown[]; kind?: string }
+            | null;
+          // 只看选题 kind(confirm_brief),避免被内容/发布确认的 options 污染
+          if (
+            pq?.kind &&
+            pq.kind !== 'confirm_brief' &&
+            pq.kind !== 'free_form'
+          ) {
+            continue;
+          }
+          if (pq?.options && Array.isArray(pq.options)) {
+            for (const opt of pq.options) {
+              if (typeof opt === 'string' && opt.trim().length > 0) {
+                out.push({
+                  runId: r.id,
+                  createdAt: r.createdAt.toISOString(),
+                  option: opt,
+                });
+                if (out.length >= limit) break;
+              }
+            }
+          }
+          if (out.length >= limit) break;
+        }
+        return out;
+      },
+    }),
+
     /** 当前账号的人设（agent 常用，写新稿时要参考）*/
     getCurrentAccount: tool({
       description: '查询当前选中的小红书账号的完整人设：name / slogan / positioning / audience / voice / niches / avoidList / goals。所有写作 agent 应该在开工前调一次，确保新稿符合品牌调性。',

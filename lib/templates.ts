@@ -679,3 +679,55 @@ export function getDefaultCardData(type: CardType): Record<string, unknown> {
       return { title: '', subtitle: '', steps: [{ emoji: '👆', title: '', desc: '' }], nextPreview: '', fontSizes: {} };
   }
 }
+
+// ============== 视频背景颜色派生(2026-05-16 短视频升级 v1)==============
+//
+// 用途:让短视频(Hyperframes) / 长视频(Remotion) 跟图卡共享 THEME_COLORS 库,
+// 不再硬写「大红 #FF2442」。
+//
+// 算法:
+//   - 从 THEME_COLORS[themeId] 拿 bg + ink + accent(部分主题字段名不一致)
+//   - 主背景没设 → 用 bg
+//   - 文字色没设 → 根据 bg 明度算(浅背景→深字 / 深背景→浅字)
+
+export interface VideoColorScheme {
+  bgColor: string;       // 主背景色(#FAFAFA / #FFFFFF / #F5F0E8 ...)
+  textColor: string;     // 主文字色(根据 bg 明度自适应)
+  accentColor: string;   // 强调色(数字 / 关键词)
+}
+
+/// 估算颜色 brightness(0=最暗 / 255=最亮)
+function colorBrightness(hex: string): number {
+  const h = hex.replace('#', '');
+  if (h.length !== 6) return 128;
+  const r = parseInt(h.slice(0, 2), 16);
+  const g = parseInt(h.slice(2, 4), 16);
+  const b = parseInt(h.slice(4, 6), 16);
+  // YIQ 亮度公式
+  return (r * 299 + g * 587 + b * 114) / 1000;
+}
+
+/// 给一个 themeId,出视频用的 3 个颜色
+/// 没找到 theme(用户没设)→ fallback ins-clean(浅灰)
+export function getVideoBackgroundByTheme(themeId?: string | null): VideoColorScheme {
+  const id = (themeId ?? 'ins-clean') as keyof typeof THEME_COLORS;
+  const palette = (THEME_COLORS as Record<string, Record<string, string>>)[id] ?? THEME_COLORS['ins-clean'];
+
+  // bg 字段名约定:bg / paper / 没设 → 用 ins-clean 兜底
+  const bgColor = palette.bg ?? palette.paper ?? '#FAFAFA';
+
+  // 文字色:优先用 theme 的 ink,如果太接近 bg(对比度差)就用 brightness 反色
+  let textColor = palette.ink ?? palette.primary ?? '#262626';
+  const bgBright = colorBrightness(bgColor);
+  const textBright = colorBrightness(textColor);
+  // 对比度太差(差值 < 80) → 强制反色
+  if (Math.abs(bgBright - textBright) < 80) {
+    textColor = bgBright > 128 ? '#262626' : '#FAFAFA';
+  }
+
+  // accent 色:用 theme 的 accent / primary,作为数字 / 关键词高亮
+  const accentColor =
+    palette.accent ?? palette.primary ?? palette.secondary ?? '#FF6B9D';
+
+  return { bgColor, textColor, accentColor };
+}

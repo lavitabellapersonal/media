@@ -64,16 +64,26 @@ export const SKELETON_OPTIONS: { value: Skeleton | ''; label: string }[] = [
   { value: 'case-study', label: '📊 复盘流（我用 X 做了 Y）' },
 ];
 
-/** AI 生成时每篇必填的"人味"锚点自检 */
+/** AI 生成时的"人味"锚点自检
+ *  2026-05-20 v9 P0.3/P0.5:加 5 件套第 5 个(口语化语气词)+ 4 类结尾钩子
+ *  2026-05-20 v10 softer:全字段 optional · 加 selfReflection · 不再硬要求凑齐 */
 export interface SelfCheck {
   timeAnchor?: string;     // 1 个具体时间（"上周三"/"昨晚 11 点"）
   numberAnchor?: string;   // 1 个具体数字（"省了 40 分钟"/"花了 ¥39"）
   brandAnchor?: string;    // 1 个具体设备/品牌/地点
   selfMock?: string;       // 1 个翻车/自嘲细节
+  /** v9 P0.3 · 5 件套第 5 件 · 口语化语气词 */
+  casualWord?: string;
+  /** v9 P0.5 · 结尾互动钩子类型 · v10 加 'natural'(自然收尾) */
+  endingHookType?: 'collect' | 'comment' | 'forward' | 'follow' | 'natural';
+  /** v9 P0.5 · 结尾原文片段(末尾 30-50 字) */
+  endingExcerpt?: string;
+  /** 2026-05-20 v10 新 · LLM 自我反思 · 哪里写得真实 / 哪里可能还有 AI 味 */
+  selfReflection?: string;
   skeletonUsed?: Skeleton;
 }
 
-/** AI 味 critic 7 维度评分结果 */
+/** AI 味 critic 7+1 维度评分结果(2026-05-16 v1 加 diversity) */
 export interface CriticScores {
   variety: number;      // 句式多样度
   detail: number;       // 细节具体度
@@ -82,6 +92,10 @@ export interface CriticScores {
   structure: number;    // 结构清晰度
   risk: number;         // 违禁词风险（命中越多分越低）
   interaction: number;  // 互动设计
+  /// 2026-05-16 · 跟账号近期发布的多样性
+  /// 命中相同开头公式("时间+地点+设备"组合)的篇数越多分越低
+  /// 老 CriticResult JSON 无此字段时,fallback 8 分(中性)
+  diversity?: number;
 }
 
 export interface CriticResult {

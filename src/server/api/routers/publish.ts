@@ -1,4 +1,6 @@
 // publish router：打包发布物料到 zip 或本地文件夹
+// 2026-05-13 改造:buildPackage 移到 lib/publish/build-package.ts(共享 + 按 contentForm 分支)
+// 2026-05-16 v1 自动化发布:加 getStagedPayload(给 Chrome 扩展用) + 24h 频次 check
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import { promises as fs } from 'fs';
@@ -6,98 +8,49 @@ import path from 'path';
 import archiver from 'archiver';
 import { exec } from 'child_process';
 import { createTRPCRouter, accountProcedure } from '../trpc';
-import { renderCard } from '@/lib/renderer';
-import type { CardData } from '@/lib/types';
+import { writeToClipboard } from '@/lib/publish/clipboard';
+import { stagePublish as runStagePublish, openUrl } from '@/lib/publish/stage';
+import { buildPackage, getPackageRoot } from '@/lib/publish/build-package';
+import type { PrismaClient } from '@prisma/client';
 
-function getBaseUrl(): string {
-  // 本地 dev server 默认 3001
-  return process.env.INTERNAL_BASE_URL || 'http://localhost:3001';
+/// 2026-05-16:查 24h 内同 account 已发布数 · 用作频次 check
+/// 调研:小红书新号日发 ≤ 2 → 100% 存活;≥ 5 首周 30% 限流
+/// 本系统硬限 3,软警告 2
+async function get24hPublishedCount(
+  prisma: PrismaClient,
+  accountId: string,
+): Promise<number> {
+  const since = new Date(Date.now() - 24 * 3600 * 1000);
+  return prisma.post.count({
+    where: {
+      accountId,
+      status: 'published',
+      publishedAt: { gte: since },
+    },
+  });
 }
 
-function getPackageRoot(): string {
-  const envRoot = process.env.XHS_POSTS_DIR;
-  if (envRoot) return envRoot;
-  return path.join(process.cwd(), 'data', 'publish-packages');
-}
-
-/** 渲染 + 写文件到本地目录，返回文件清单 */
-async function buildPackage(postId: string, post: {
-  title: string;
-  body: string;
-  tags: string[];
-  cards: unknown;
-  info: string | null;
-  skeleton: string | null;
-  critic: unknown;
-  aigcLabeled: boolean;
-}) {
-  const cards = Array.isArray(post.cards) ? (post.cards as CardData[]) : [];
-  const outputDir = path.join(getPackageRoot(), postId);
-  await fs.mkdir(outputDir, { recursive: true });
-
-  const baseUrl = getBaseUrl();
-  const files: string[] = [];
-
-  // 1. 渲染 N 张卡片
-  for (let i = 0; i < cards.length; i++) {
-    const buf = await renderCard(baseUrl, postId, i);
-    const filename = i === 0 ? 'cover.png' : `page-${i}.png`;
-    const full = path.join(outputDir, filename);
-    await fs.writeFile(full, buf);
-    files.push(filename);
+/// 生成给用户看的诚诚提示(在扩展 toast + ChatPreview 都展示)
+function buildPublishNotes(count24h: number, aigcLabeled: boolean | null | undefined): string[] {
+  const notes: string[] = [];
+  if (aigcLabeled) {
+    notes.push('✓ 已勾 AIGC 声明(避免风控限流)');
+  } else {
+    notes.push('⚠️ 没勾 AIGC 声明,小红书可能限流 AI 内容');
   }
-
-  // 2. 写文本文件
-  const writeText = async (name: string, content: string) => {
-    await fs.writeFile(path.join(outputDir, name), content, 'utf-8');
-    files.push(name);
-  };
-
-  if (post.title) await writeText('title.txt', post.title);
-  if (post.body) await writeText('body.txt', post.body);
-  if (post.tags.length) await writeText('tags.txt', post.tags.join(' '));
-  if (post.info) await writeText('info.txt', post.info);
-
-  // 3. 发布清单
-  const aigc = post.aigcLabeled
-    ? '✅ 本稿件已勾选 AIGC 合成标识，发布页再次确认勾选状态'
-    : '⚠️ 本稿件未勾选 AIGC 标识 —— 发布到小红书时务必开启「内容含 AI 生成/合成」，否则可能被降权';
-  const criticScore = (post.critic && typeof post.critic === 'object' && 'totalScore' in post.critic)
-    ? (post.critic as { totalScore?: number }).totalScore
-    : null;
-
-  const checklist = [
-    `发布清单（${postId} · ${post.title}）`,
-    '='.repeat(60),
-    '',
-    `${aigc}`,
-    '',
-    '【操作指引】',
-    '1. 打开 https://creator.xiaohongshu.com/publish/publish?source=official',
-    '2. 上传 cover.png + page-*.png 9 张图片',
-    '3. 把 title.txt 内容粘到标题框',
-    '4. 把 body.txt 内容粘到正文框',
-    '5. 把 tags.txt 逐个加到话题（不要整段粘，要逐个点选）',
-    '6. 勾选「内容含 AI 生成/合成」',
-    '7. 点发布',
-    '',
-    '【发布后 0-30 分钟】',
-    '用主号/小号问 1-2 个真问题引出对话（不要"沙发"）',
-    '',
-    '【发布后 0-2 小时】',
-    '所有评论必须回复，回评尽量带 1 个反问，刺激二级流量',
-    '',
-    '【建议发布时段】',
-    '中午 12:00-13:30 或 晚 20:00-23:00',
-    '',
-    '【本稿件 Meta】',
-    post.skeleton ? `  骨架：${post.skeleton}` : '  骨架：（未指定）',
-    criticScore != null ? `  去 AI 味评分：${criticScore}/100` : '  去 AI 味评分：（未诊断）',
-  ];
-  await writeText('publish-checklist.txt', checklist.join('\n'));
-
-  return { outputDir, files };
+  if (count24h >= 2) {
+    notes.push(`⚠️ 24 小时内已发 ${count24h} 篇,再发会接近风控阈值(≤ 3)`);
+  } else if (count24h === 1) {
+    notes.push('📝 24 小时内已发 1 篇,建议跟上一篇间隔 4 小时以上');
+  }
+  notes.push('🛡 单账号专用 · 同一 Mac 别登多账号轮发(Canvas 指纹会被识别)');
+  notes.push('⏰ 发布后 3-7 天去 /import 导入数据 → agent 下次选题更准');
+  return notes;
 }
+
+// getBaseUrl / getPackageRoot 已移到 lib/publish/build-package.ts
+
+// buildPackage 已移到 lib/publish/build-package.ts(共享 · 按 contentForm 分支)
 
 export const publishRouter = createTRPCRouter({
   /** 打包到本地目录，返回路径 + 文件列表 */
@@ -110,11 +63,18 @@ export const publishRouter = createTRPCRouter({
         throw new TRPCError({ code: 'FORBIDDEN' });
       }
 
-      const { outputDir, files } = await buildPackage(input.postId, {
+      const { outputDir, files } = await buildPackage({
+        id: input.postId,
+        contentForm: post.contentForm,
+        videoType: post.videoType,
         title: post.title,
         body: post.body,
         tags: post.tags,
         cards: post.cards,
+        imageUrls: post.imageUrls,
+        scenePlan: post.scenePlan,
+        videoUrl: post.videoUrl,
+        coverImageUrl: post.coverImageUrl,
         info: post.info,
         skeleton: post.skeleton,
         critic: post.critic,
@@ -134,11 +94,18 @@ export const publishRouter = createTRPCRouter({
         throw new TRPCError({ code: 'FORBIDDEN' });
       }
 
-      const { outputDir } = await buildPackage(input.postId, {
+      const { outputDir } = await buildPackage({
+        id: input.postId,
+        contentForm: post.contentForm,
+        videoType: post.videoType,
         title: post.title,
         body: post.body,
         tags: post.tags,
         cards: post.cards,
+        imageUrls: post.imageUrls,
+        scenePlan: post.scenePlan,
+        videoUrl: post.videoUrl,
+        coverImageUrl: post.coverImageUrl,
         info: post.info,
         skeleton: post.skeleton,
         critic: post.critic,
@@ -168,6 +135,53 @@ export const publishRouter = createTRPCRouter({
       };
     }),
 
+  /** 2026-05-17 v3 · 给 Chrome 扩展用 · 一键准备发布材料
+   *  内部:buildPackage(确保目录最新)→ exec open Finder(异步,失败不阻塞)
+   *  返回:postId / contentForm / outputDir / hint · 前端拿到后写 localStorage + alert
+   *  注意:不返回完整 payload,让扩展 popup 之后用 content-ready 拿(走 background storage) */
+  prepareExtensionPublish: accountProcedure
+    .input(z.object({ postId: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const post = await ctx.prisma.post.findUnique({
+        where: { id: input.postId },
+      });
+      if (!post) throw new TRPCError({ code: 'NOT_FOUND' });
+      if (post.accountId !== ctx.accountId) {
+        throw new TRPCError({ code: 'FORBIDDEN' });
+      }
+
+      // 1. buildPackage 确保 outputDir 是最新的(含最新的 publish.md / body-with-tags.txt / cover.png)
+      const { outputDir } = await buildPackage({
+        id: input.postId,
+        contentForm: post.contentForm,
+        videoType: post.videoType,
+        title: post.title,
+        body: post.body,
+        tags: post.tags,
+        cards: post.cards,
+        imageUrls: post.imageUrls,
+        scenePlan: post.scenePlan,
+        videoUrl: post.videoUrl,
+        coverImageUrl: post.coverImageUrl,
+        info: post.info,
+        skeleton: post.skeleton,
+        critic: post.critic,
+        aigcLabeled: post.aigcLabeled,
+      });
+
+      // 2. exec open Finder 异步 · 失败不阻塞(macOS 才工作,其他平台静默跳过)
+      // eslint-disable-next-line @typescript-eslint/no-empty-function
+      exec(`open "${outputDir}"`, () => {});
+
+      return {
+        ok: true as const,
+        postId: input.postId,
+        contentForm: post.contentForm,
+        outputDir,
+        hint: 'Finder 已打开 · 请点 Chrome 工具栏「小红书助手」图标继续',
+      };
+    }),
+
   /** 在 Finder 打开打包目录（仅 macOS）*/
   revealInFinder: accountProcedure
     .input(z.object({ postId: z.string() }))
@@ -179,11 +193,18 @@ export const publishRouter = createTRPCRouter({
       }
 
       // 如果没打包过先打包
-      const { outputDir } = await buildPackage(input.postId, {
+      const { outputDir } = await buildPackage({
+        id: input.postId,
+        contentForm: post.contentForm,
+        videoType: post.videoType,
         title: post.title,
         body: post.body,
         tags: post.tags,
         cards: post.cards,
+        imageUrls: post.imageUrls,
+        scenePlan: post.scenePlan,
+        videoUrl: post.videoUrl,
+        coverImageUrl: post.coverImageUrl,
         info: post.info,
         skeleton: post.skeleton,
         critic: post.critic,
@@ -195,5 +216,247 @@ export const publishRouter = createTRPCRouter({
       });
 
       return { outputDir, opened: true };
+    }),
+
+  // ============================================
+  // 「一键直达半自动发布」· 2026-05-12 新
+  // ChatPreview PublishActions 组件直调这些 mutation
+  // ============================================
+
+  /** 把 post.title 复制到剪贴板 */
+  copyTitleToClipboard: accountProcedure
+    .input(z.object({ postId: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const post = await ctx.prisma.post.findFirst({
+        where: { id: input.postId, accountId: ctx.accountId },
+        select: { title: true },
+      });
+      if (!post) throw new TRPCError({ code: 'NOT_FOUND', message: 'post 不存在' });
+      const result = await writeToClipboard(post.title);
+      if (!result.ok) {
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: '复制失败: ' + result.errorMessage,
+        });
+      }
+      return { ok: true, copied: post.title.slice(0, 50), bytes: result.bytesWritten };
+    }),
+
+  /** 把 post.body 复制到剪贴板 */
+  copyBodyToClipboard: accountProcedure
+    .input(z.object({ postId: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const post = await ctx.prisma.post.findFirst({
+        where: { id: input.postId, accountId: ctx.accountId },
+        select: { body: true },
+      });
+      if (!post) throw new TRPCError({ code: 'NOT_FOUND', message: 'post 不存在' });
+      const result = await writeToClipboard(post.body);
+      if (!result.ok) {
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: '复制失败: ' + result.errorMessage,
+        });
+      }
+      return { ok: true, bytes: result.bytesWritten, charCount: post.body.length };
+    }),
+
+  /** 把 post.tags 转成 "#tag1 #tag2 #tag3" 复制到剪贴板(小红书发布栏需要 # 前缀) */
+  copyTagsToClipboard: accountProcedure
+    .input(z.object({ postId: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const post = await ctx.prisma.post.findFirst({
+        where: { id: input.postId, accountId: ctx.accountId },
+        select: { tags: true },
+      });
+      if (!post) throw new TRPCError({ code: 'NOT_FOUND', message: 'post 不存在' });
+      const formatted = post.tags.map((t) => `#${t}`).join(' ');
+      const result = await writeToClipboard(formatted);
+      if (!result.ok) {
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: '复制失败: ' + result.errorMessage,
+        });
+      }
+      return { ok: true, tagsCount: post.tags.length, copied: formatted };
+    }),
+
+  /** 打开小红书创作中心网页(本机默认浏览器) */
+  openXhsCreator: accountProcedure
+    .input(z.object({ postId: z.string().optional() }).optional().default({}))
+    .mutation(async () => {
+      const url = 'https://creator.xiaohongshu.com/publish/publish?source=official';
+      const opened = await openUrl(url);
+      return { opened, url };
+    }),
+
+  /** 一键直达:打开 Finder + 打开网页 + 顺手复制 title
+   *  2026-05-13 改造:不再要求"必须先 packageZip" — 如果打包目录不存在,自动跑一次 buildPackage
+   *  这样 image_ai 路径下,用户直接点"一键直达"也能用(图直接从 public/image2/ copy 过去)
+   */
+  stagePublish: accountProcedure
+    .input(z.object({ postId: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const post = await ctx.prisma.post.findUnique({ where: { id: input.postId } });
+      if (!post) throw new TRPCError({ code: 'NOT_FOUND', message: 'post 不存在' });
+      if (post.accountId !== ctx.accountId) {
+        throw new TRPCError({ code: 'FORBIDDEN' });
+      }
+
+      // 总是重新跑一次 buildPackage(覆盖旧的 outputDir),确保 image_ai 拿到最新 scene 图
+      // (老的 stagePublish 只是 "fs.access 检查",但旧 packageZip 的产物可能是 cards 渲染图,
+      //  跟当前 contentForm=image_ai 不匹配 — 这就是用户反馈"桌面是图卡资料,不是最新配图"的根因)
+      const { outputDir } = await buildPackage({
+        id: input.postId,
+        contentForm: post.contentForm,
+        videoType: post.videoType,
+        title: post.title,
+        body: post.body,
+        tags: post.tags,
+        cards: post.cards,
+        imageUrls: post.imageUrls,
+        scenePlan: post.scenePlan,
+        videoUrl: post.videoUrl,
+        coverImageUrl: post.coverImageUrl,
+        info: post.info,
+        skeleton: post.skeleton,
+        critic: post.critic,
+        aigcLabeled: post.aigcLabeled,
+      });
+
+      const result = await runStagePublish({
+        postId: input.postId,
+        outputDir,
+        contentToCopy: post.title,
+      });
+
+      return result;
+    }),
+
+  /**
+   * 2026-05-16 v1 · 给 Chrome 扩展拉一份"自动填表"用的完整 payload
+   *
+   * 扩展从这里拉数据后,跳转 creator.xiaohongshu.com/publish/publish,
+   * 注入 content script 自动填:标题 / 正文 / 图片(base64) / 标签 / AIGC
+   * 不点发布 — 留用户最后人工点。
+   *
+   * 安全设计:
+   *  - 只在 24h 已发布 ≥ 3 时拒绝(其他情况返回 payload + 警告 notes)
+   *  - 图片转 base64 内嵌,扩展可直接做 DataTransfer 模拟拖放
+   *  - 返回单一 dataUrl 数组,扩展不需要再 fetch
+   */
+  getStagedPayload: accountProcedure
+    .input(z.object({ postId: z.string() }))
+    .query(async ({ ctx, input }) => {
+      const post = await ctx.prisma.post.findUnique({
+        where: { id: input.postId },
+      });
+      if (!post) throw new TRPCError({ code: 'NOT_FOUND', message: 'post 不存在' });
+      if (post.accountId !== ctx.accountId) {
+        throw new TRPCError({ code: 'FORBIDDEN' });
+      }
+
+      // 24h 频次 check · 硬阈值 3 拒绝
+      const count24h = await get24hPublishedCount(ctx.prisma, ctx.accountId);
+      if (count24h >= 3) {
+        throw new TRPCError({
+          code: 'TOO_MANY_REQUESTS',
+          message: `今天已发 ${count24h} 篇,达到小红书风控阈值(≤ 3),建议明天再发`,
+        });
+      }
+
+      // 重新跑 buildPackage 确保最新内容
+      const { outputDir } = await buildPackage({
+        id: input.postId,
+        contentForm: post.contentForm,
+        videoType: post.videoType,
+        title: post.title,
+        body: post.body,
+        tags: post.tags,
+        cards: post.cards,
+        imageUrls: post.imageUrls,
+        scenePlan: post.scenePlan,
+        videoUrl: post.videoUrl,
+        coverImageUrl: post.coverImageUrl,
+        info: post.info,
+        skeleton: post.skeleton,
+        critic: post.critic,
+        aigcLabeled: post.aigcLabeled,
+      });
+
+      // 读 outputDir 里的图片转 base64
+      const allFiles = await fs.readdir(outputDir);
+      const images: Array<{ filename: string; dataUrl: string }> = [];
+      let totalSize = 0;
+      const MAX_PAYLOAD_BYTES = 20 * 1024 * 1024; // 20MB 上限,防扩展 IPC 爆
+      for (const filename of allFiles) {
+        if (!/\.(png|jpe?g|webp)$/i.test(filename)) continue;
+        const buf = await fs.readFile(path.join(outputDir, filename));
+        totalSize += buf.length;
+        if (totalSize > MAX_PAYLOAD_BYTES) {
+          console.warn(`[getStagedPayload] payload > 20MB,跳过 ${filename}`);
+          continue;
+        }
+        const ext = filename.split('.').pop()?.toLowerCase() ?? 'png';
+        const mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext === 'webp' ? 'image/webp' : 'image/png';
+        images.push({
+          filename,
+          dataUrl: `data:${mime};base64,${buf.toString('base64')}`,
+        });
+      }
+
+      // 排序:cover 在前,page-N 按 N 升序,scene-N 按 N 升序
+      images.sort((a, b) => {
+        if (a.filename.startsWith('cover')) return -1;
+        if (b.filename.startsWith('cover')) return 1;
+        const aN = parseInt(a.filename.match(/\d+/)?.[0] ?? '99', 10);
+        const bN = parseInt(b.filename.match(/\d+/)?.[0] ?? '99', 10);
+        return aN - bN;
+      });
+
+      // video 路径
+      let videoUrl: string | undefined;
+      const videoFile = allFiles.find((f) => /\.(mp4|mov|webm)$/i.test(f));
+      if (videoFile) {
+        // 视频不转 base64(大),给本地 file:// URL — 扩展可能没权限读,fallback 让用户手动选
+        videoUrl = `file://${path.join(outputDir, videoFile)}`;
+      }
+
+      // 2026-05-17 v2 · 单独抽 coverImage 字段,便于扩展知道哪张是封面
+      // 视频路径:cover.png 来自 gpt-image-2;图卡路径:cover.png 来自 renderCard
+      const coverImage = images.find((img) => img.filename.startsWith('cover'));
+
+      return {
+        postId: post.id,
+        title: post.title,
+        body: post.body,
+        tags: post.tags ?? [],
+        contentForm: post.contentForm,
+        images,
+        coverImage,  // 2026-05-17 v2 · 封面图(若有)· 视频/图卡都用
+        videoUrl,
+        aigcLabeled: Boolean(post.aigcLabeled),
+        publishedCount24h: count24h,
+        publishNotes: buildPublishNotes(count24h, post.aigcLabeled),
+        outputDir,  // 给扩展用 file:// 路径上传视频时用
+      };
+    }),
+
+  /**
+   * 2026-05-16 v1 · 单独查 24h 发布数 · 给 ChatPreview banner 用
+   * 不动 post 数据,只查 count + notes
+   */
+  getPublishFrequency: accountProcedure
+    .query(async ({ ctx }) => {
+      const count24h = await get24hPublishedCount(ctx.prisma, ctx.accountId);
+      return {
+        count24h,
+        softWarn: count24h >= 2,
+        hardBlock: count24h >= 3,
+        threshold: {
+          softWarn: 2,
+          hardBlock: 3,
+        },
+      };
     }),
 });
