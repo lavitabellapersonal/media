@@ -395,7 +395,7 @@ export const agentChatRouter = createTRPCRouter({
           runId: input.sessionId,
           index: nextIndex,
           type: 'user_input',
-          output: stepOutput,
+          output: stepOutput as unknown as Prisma.InputJsonValue,
         },
       });
 
