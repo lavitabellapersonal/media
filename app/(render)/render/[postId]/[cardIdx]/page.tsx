@@ -8,7 +8,8 @@
 import { prisma } from '@/src/server/db';
 import type { CardData, ThemeId } from '@/lib/types';
 import CardRenderer from '@/components/templates/CardRenderer';
-import { BrandProvider, accountToBrand } from '@/lib/brand-context';
+import { accountToBrand } from '@/lib/brand';
+import { BrandProvider } from '@/lib/brand-context';
 
 export const dynamic = 'force-dynamic';
 
