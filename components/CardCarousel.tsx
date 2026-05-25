@@ -14,12 +14,15 @@ export function CardCarousel({
   cards,
   theme,
   displayWidth = CARD_DISPLAY_W_DEFAULT,
+  initialIdx = 0,
 }: {
   cards: CardData[];
   theme: ThemeId;
   displayWidth?: number;
+  /** 2026-05-25 hotfix H2 · ZoomModal 放大时保持点击位置而非回到 0 */
+  initialIdx?: number;
 }) {
-  const [idx, setIdx] = useState(0);
+  const [idx, setIdx] = useState(initialIdx);
   const total = cards.length;
 
   if (total === 0) {
@@ -59,12 +62,16 @@ export function CardCarousel({
         </div>
       </div>
 
-      {/* 左右切换 + 计数 */}
+      {/* 左右切换 + 计数 · 2026-05-25 hotfix H2 · 所有 button stopPropagation
+          防止冒泡到外层 onClick (ChatPreview 的 setZoomedCardIdx 放大) */}
       <div style={navRow}>
         <button
           style={navBtn}
           disabled={idx === 0}
-          onClick={() => setIdx(i => Math.max(0, i - 1))}
+          onClick={(e) => {
+            e.stopPropagation();
+            setIdx(i => Math.max(0, i - 1));
+          }}
         >
           ←
         </button>
@@ -72,7 +79,10 @@ export function CardCarousel({
           {cards.map((_, i) => (
             <button
               key={i}
-              onClick={() => setIdx(i)}
+              onClick={(e) => {
+                e.stopPropagation();
+                setIdx(i);
+              }}
               style={{
                 width: i === idx ? 18 : 6,
                 height: 6,
@@ -89,7 +99,10 @@ export function CardCarousel({
         <button
           style={navBtn}
           disabled={idx === total - 1}
-          onClick={() => setIdx(i => Math.min(total - 1, i + 1))}
+          onClick={(e) => {
+            e.stopPropagation();
+            setIdx(i => Math.min(total - 1, i + 1));
+          }}
         >
           →
         </button>

@@ -1538,6 +1538,7 @@ function ZoomModal({
           cards={cards}
           theme={theme}
           displayWidth={Math.min(720, Math.floor(window.innerWidth * 0.7))}
+          initialIdx={initialIdx}
         />
         <div
           style={{
