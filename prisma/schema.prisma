@@ -313,6 +313,8 @@ model AgentRun {
   totalTokens    Int         @default(0)
   totalMs        Int         @default(0)
   totalCostUsd   Float       @default(0)
+  /// 2026-05-25 v3 Phase B · 入口来源 'chat' | 'admin_debug' | 'api'，旧数据为 NULL
+  source         String?
   createdAt      DateTime    @default(now())
   endedAt        DateTime?
   user           User        @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -322,6 +324,7 @@ model AgentRun {
   @@index([userId, status])
   @@index([accountId])
   @@index([postId])
+  @@index([source, createdAt])
 }
 
 model AgentStep {

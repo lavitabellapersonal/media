@@ -50,6 +50,7 @@ export async function POST(req: NextRequest) {
       kind: 'orchestrator',
       systemMsg: ORCHESTRATOR_SYSTEM_PROMPT,
       status: 'running',
+      source: 'admin_debug', // 2026-05-25 v3 Phase B · 这条入口是 /admin/agent-debug 用 SSE 跑的
     },
   });
 

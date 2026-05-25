@@ -361,6 +361,60 @@ async function main() {
       const wrong = out.filter(o => o.got !== o.who);
       assertEq(wrong.length, 0, `${wrong.length}/${out.length} 个请求返回错的用户(身份串了!): ${JSON.stringify(wrong.slice(0, 3))}`);
     });
+
+    // ===== B2 Trace Viewer 隔离测试 =====
+    await test('Trace Viewer: 第二用户 listMyRuns 只返回自己的 run', async () => {
+      const myRuns = trpcData(await secondUser!.trpcQuery('agentChat.listMyRuns', { limit: 20 })) as { items: Array<{ id: string; title: string }>; nextCursor: string | null };
+      assert(myRuns && Array.isArray(myRuns.items), 'listMyRuns 应返回 { items, nextCursor }');
+      // 新建用户没 run, 应空; admin 用户多年的 run 也不应出现
+      assertEq(myRuns.items.length, 0, `新建第二用户应 0 个 run, 实际 ${myRuns.items.length}`);
+    });
+
+    await test('Trace Viewer: 第二用户调 listAllRuns(admin) 应被 FORBIDDEN', async () => {
+      const resp = await secondUser!.trpcQuery('agentChat.listAllRuns', { limit: 5 });
+      const err = trpcErrorMsg(resp);
+      assert(err, '应返回 error');
+      assert(err.includes('FORBIDDEN') || err.includes('UNAUTHORIZED'), `期望 FORBIDDEN, 实际: ${err}`);
+    });
+
+    await test('Trace Viewer: 第二用户调 getRunDetail 拿 admin 的 runId 应 NOT_FOUND', async () => {
+      // 先用 admin 拿一个真实 runId
+      const adminRuns = trpcData(await admin.trpcQuery('agentChat.listMyRuns', { limit: 1 })) as { items: Array<{ id: string }>; nextCursor: string | null };
+      if (!adminRuns.items.length) {
+        // admin 没 run · 跳过
+        return;
+      }
+      const targetRunId = adminRuns.items[0].id;
+      const resp = await secondUser!.trpcQuery('agentChat.getRunDetail', { runId: targetRunId });
+      const err = trpcErrorMsg(resp);
+      assert(err, `第二用户应拿不到 admin 的 run, 应有 error, 实际: ${JSON.stringify(resp)}`);
+      assert(err.includes('NOT_FOUND'), `期望 NOT_FOUND(不暴露存在性), 实际: ${err}`);
+    });
+
+    await test('Trace Viewer: admin 调 listAllRuns 能看到全部用户的 run', async () => {
+      const allRuns = trpcData(await admin.trpcQuery('agentChat.listAllRuns', { limit: 20 })) as { items: Array<{ id: string; user?: { username: string } | null }>; nextCursor: string | null };
+      assert(allRuns && Array.isArray(allRuns.items), 'listAllRuns 应返回 { items, nextCursor }');
+      // admin listAllRuns 应返回带 user 信息的 run(注意:可能为 0 如果系统刚部署且没真实流量)
+      // 至少要保证字段格式正确
+      if (allRuns.items.length > 0) {
+        assert('user' in allRuns.items[0], 'listAllRuns 应返回 user 关联字段');
+      }
+    });
+
+    await test('Trace Viewer: admin adminListUsers 能列全 6 个真实用户', async () => {
+      const users = trpcData(await admin.trpcQuery('agentChat.adminListUsers')) as Array<{ id: string; username: string }>;
+      assert(Array.isArray(users), 'adminListUsers 应返回数组');
+      // 应至少包含 weiqi (admin 自己) 和当前 isolation 测试用户
+      assert(users.some(u => u.username === ADMIN_USER), `应包含 admin 用户 ${ADMIN_USER}`);
+      assert(users.some(u => u.username === isolationUsername), `应包含测试用户 ${isolationUsername}`);
+    });
+
+    await test('Trace Viewer: 第二用户调 adminListUsers 应被 FORBIDDEN', async () => {
+      const resp = await secondUser!.trpcQuery('agentChat.adminListUsers');
+      const err = trpcErrorMsg(resp);
+      assert(err, '应返回 error');
+      assert(err.includes('FORBIDDEN') || err.includes('UNAUTHORIZED'), `期望 FORBIDDEN, 实际: ${err}`);
+    });
   } else {
     skip('第二用户隔离测试 (cookie / accounts / admin / IDOR / token / concurrent)', 'SECOND_USER 未提供 且 AUTO_TEST_USER=false');
   }

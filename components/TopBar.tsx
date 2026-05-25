@@ -110,6 +110,9 @@ function UserMenu() {
             <MenuItem href="/help/extension" onClick={() => setOpen(false)}>
               🔌 浏览器插件
             </MenuItem>
+            <MenuItem href="/my/runs" onClick={() => setOpen(false)}>
+              📑 我的运行记录
+            </MenuItem>
             {/* admin 专属菜单 · 2026-05-25 v13 · 走 trpc.auth.me 返回的 isAdmin */}
             {u.isAdmin && (
               <>
@@ -123,7 +126,7 @@ function UserMenu() {
                   🔑 邀请码管理
                 </MenuItem>
                 <MenuItem href="/admin/runs" onClick={() => setOpen(false)}>
-                  📊 Agent 运行记录
+                  📊 全部 Agent 运行（admin）
                 </MenuItem>
                 <MenuItem href="/admin/agent-debug" onClick={() => setOpen(false)}>
                   🧪 Agent 调试

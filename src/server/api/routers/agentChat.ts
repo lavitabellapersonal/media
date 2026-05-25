@@ -15,7 +15,7 @@ import { TRPCError } from '@trpc/server';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import type { ModelMessage } from 'ai';
-import { createTRPCRouter, accountProcedure } from '../trpc';
+import { createTRPCRouter, accountProcedure, protectedProcedure, isAdminProcedure } from '../trpc';
 import { runAgent } from '@/src/agents/runner';
 import { ORCHESTRATOR_SYSTEM_PROMPT } from '@/src/agents/system-prompts';
 import { nextPostId } from '../../lib/post-id';
@@ -209,6 +209,7 @@ export const agentChatRouter = createTRPCRouter({
           status: 'idle', // 还没启动 agent
           kind: 'orchestrator',
           systemMsg: ORCHESTRATOR_SYSTEM_PROMPT,
+          source: 'chat', // 2026-05-25 v3 Phase B · 入口追溯
         },
       });
 
@@ -861,4 +862,164 @@ export const agentChatRouter = createTRPCRouter({
         })),
       };
     }),
+
+  // ============================================================
+  // 2026-05-25 v3 Phase B 件套 ② · Trace Viewer 接口
+  // ============================================================
+  // 4 个新 procedure 给 /my/runs 和 /admin/runs 用:
+  //   listMyRuns / getRunDetail        → protectedProcedure, 跨账号查当前用户
+  //   listAllRuns / getRunDetailAdmin  → isAdminProcedure, admin 查全表
+  // 现有 listSessions/getSession/listSteps 保留(accountProcedure 绑 currentAccountId)
+  // 给 /chat/[id] 用,不要动免回归
+
+  /** 列当前用户全部 AgentRun(跨 account · trace viewer 用) */
+  listMyRuns: protectedProcedure
+    .input(
+      z.object({
+        limit: z.number().min(1).max(100).default(30),
+        cursor: z.string().optional(), // run id 作为游标
+        statusFilter: z.string().optional(), // 'running' | 'completed' | 'failed' | ...
+        sourceFilter: z.string().optional(), // 'chat' | 'admin_debug' | 'api'
+      }).optional().default({ limit: 30 }),
+    )
+    .query(async ({ ctx, input }) => {
+      const where: Prisma.AgentRunWhereInput = { userId: ctx.userId };
+      if (input.statusFilter) where.status = input.statusFilter;
+      if (input.sourceFilter) where.source = input.sourceFilter;
+      const runs = await ctx.prisma.agentRun.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        take: input.limit + 1,
+        ...(input.cursor ? { cursor: { id: input.cursor }, skip: 1 } : {}),
+        select: {
+          id: true,
+          title: true,
+          goal: true,
+          status: true,
+          source: true,
+          currentStep: true,
+          kind: true,
+          accountId: true,
+          totalTokens: true,
+          totalMs: true,
+          totalCostUsd: true,
+          errorMsg: true,
+          createdAt: true,
+          endedAt: true,
+          post: { select: { id: true, title: true, contentForm: true, status: true } },
+        },
+      });
+      const hasMore = runs.length > input.limit;
+      const items = hasMore ? runs.slice(0, input.limit) : runs;
+      return { items, nextCursor: hasMore ? items[items.length - 1].id : null };
+    }),
+
+  /** 单 run 全 step + run meta · 校验 userId · 用户自己看 */
+  getRunDetail: protectedProcedure
+    .input(z.object({ runId: z.string() }))
+    .query(async ({ ctx, input }) => {
+      const run = await ctx.prisma.agentRun.findUnique({
+        where: { id: input.runId },
+        include: {
+          post: { select: { id: true, title: true, contentForm: true, status: true } },
+          user: { select: { id: true, username: true, displayName: true } },
+        },
+      });
+      if (!run) throw new TRPCError({ code: 'NOT_FOUND', message: 'run 不存在' });
+      if (run.userId !== ctx.userId) {
+        // 不暴露存在性,直接 NOT_FOUND
+        throw new TRPCError({ code: 'NOT_FOUND', message: 'run 不存在' });
+      }
+      // 拿全部 step(asc 顺序,前端按时间线渲染)
+      const steps = await ctx.prisma.agentStep.findMany({
+        where: { runId: input.runId },
+        orderBy: { index: 'asc' },
+        take: 1000, // 单个 run 极限 1000 step 足够
+      });
+      return { run, steps };
+    }),
+
+  /** admin 列全部 run(支持各种过滤) */
+  listAllRuns: isAdminProcedure
+    .input(
+      z.object({
+        limit: z.number().min(1).max(100).default(30),
+        cursor: z.string().optional(),
+        userIdFilter: z.string().optional(),
+        accountIdFilter: z.string().optional(),
+        statusFilter: z.string().optional(),
+        sourceFilter: z.string().optional(),
+        // 日期范围 ISO string,可选
+        startDate: z.string().datetime().optional(),
+        endDate: z.string().datetime().optional(),
+      }).optional().default({ limit: 30 }),
+    )
+    .query(async ({ ctx, input }) => {
+      const where: Prisma.AgentRunWhereInput = {};
+      if (input.userIdFilter) where.userId = input.userIdFilter;
+      if (input.accountIdFilter) where.accountId = input.accountIdFilter;
+      if (input.statusFilter) where.status = input.statusFilter;
+      if (input.sourceFilter) where.source = input.sourceFilter;
+      if (input.startDate || input.endDate) {
+        where.createdAt = {
+          ...(input.startDate ? { gte: new Date(input.startDate) } : {}),
+          ...(input.endDate ? { lte: new Date(input.endDate) } : {}),
+        };
+      }
+      const runs = await ctx.prisma.agentRun.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        take: input.limit + 1,
+        ...(input.cursor ? { cursor: { id: input.cursor }, skip: 1 } : {}),
+        select: {
+          id: true,
+          title: true,
+          goal: true,
+          status: true,
+          source: true,
+          currentStep: true,
+          kind: true,
+          accountId: true,
+          totalTokens: true,
+          totalMs: true,
+          totalCostUsd: true,
+          errorMsg: true,
+          createdAt: true,
+          endedAt: true,
+          user: { select: { id: true, username: true, displayName: true } },
+          post: { select: { id: true, title: true, contentForm: true, status: true } },
+        },
+      });
+      const hasMore = runs.length > input.limit;
+      const items = hasMore ? runs.slice(0, input.limit) : runs;
+      return { items, nextCursor: hasMore ? items[items.length - 1].id : null };
+    }),
+
+  /** admin 看任意 run 详情(不校验 userId) */
+  getRunDetailAdmin: isAdminProcedure
+    .input(z.object({ runId: z.string() }))
+    .query(async ({ ctx, input }) => {
+      const run = await ctx.prisma.agentRun.findUnique({
+        where: { id: input.runId },
+        include: {
+          post: { select: { id: true, title: true, contentForm: true, status: true } },
+          user: { select: { id: true, username: true, displayName: true } },
+        },
+      });
+      if (!run) throw new TRPCError({ code: 'NOT_FOUND', message: 'run 不存在' });
+      const steps = await ctx.prisma.agentStep.findMany({
+        where: { runId: input.runId },
+        orderBy: { index: 'asc' },
+        take: 1000,
+      });
+      return { run, steps };
+    }),
+
+  /** admin 列所有 user(给 admin run 列表 + agent-debug 用户下拉用) */
+  adminListUsers: isAdminProcedure.query(async ({ ctx }) => {
+    return ctx.prisma.user.findMany({
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, username: true, displayName: true, createdAt: true },
+    });
+  }),
 });
