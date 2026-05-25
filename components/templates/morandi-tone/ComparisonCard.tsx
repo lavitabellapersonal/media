@@ -1,12 +1,14 @@
 'use client';
 
 import { ComparisonCardData } from '@/lib/types';
-import { BRAND, THEME_COLORS } from '@/lib/templates';
+import { THEME_COLORS } from '@/lib/templates';
 import { clampText, mapVerticalAlign } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = THEME_COLORS['morandi-tone'];
 
 export default function ComparisonCard({ data }: { data: ComparisonCardData }) {
+  const brand = useBrand();
   const beforeText = clampText(data.beforeText || '', 150);
   const afterText = clampText(data.afterText || '', 150);
   return (
@@ -95,7 +97,7 @@ export default function ComparisonCard({ data }: { data: ComparisonCardData }) {
         fontFamily: '"Noto Serif SC", Georgia, serif',
         letterSpacing: 2,
       }}>
-        {BRAND.handle}
+        {brand.handle}
       </div>
     </div>
   );

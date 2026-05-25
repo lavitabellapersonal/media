@@ -1,12 +1,15 @@
+'use client';
 
 
 import { ListCardData } from '@/lib/types';
-import { BRAND, THEME_COLORS } from '@/lib/templates';
+import { THEME_COLORS } from '@/lib/templates';
 import { calcItemScale, clampItems, mapVerticalAlign } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = THEME_COLORS['efficient-learn'];
 
 export default function ListCard({ data }: { data: ListCardData }) {
+  const brand = useBrand();
   const items = clampItems(data.items || [], 10);
   const { titleSize, descSize, gap } = calcItemScale(items.length, 5, undefined, undefined, undefined, { titleSize: data.fontSizes?.bodyFontSize, gapOverride: data.fontSizes?.itemGap });
 
@@ -93,7 +96,7 @@ export default function ListCard({ data }: { data: ListCardData }) {
         background: `linear-gradient(90deg, ${c.primary}, ${c.accent})`,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}>
-        <span style={{ color: '#fff', fontSize: 26 }}>{BRAND.footer}</span>
+        <span style={{ color: '#fff', fontSize: 26 }}>{brand.footer}</span>
       </div>
     </div>
   );

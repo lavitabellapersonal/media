@@ -1,8 +1,9 @@
 'use client';
 
 import { ListCardData } from '@/lib/types';
-import { BRAND, THEME_COLORS } from '@/lib/templates';
+import { THEME_COLORS } from '@/lib/templates';
 import { calcItemScale, clampItems, mapVerticalAlign } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = THEME_COLORS['sticker-fun'];
 
@@ -10,6 +11,7 @@ const emojis = ['🔥', '💡', '🎯', '⚡', '🌈', '🚀', '✨', '💎', '�
 const bgColors = [c.primaryLight, c.secondaryLight, c.accentLight, '#F3E5F5', '#FFF9C4'];
 
 export default function ListCard({ data }: { data: ListCardData }) {
+  const brand = useBrand();
   const items = clampItems(data.items || [], 10);
   const { titleSize, descSize, gap } = calcItemScale(items.length, 5, undefined, undefined, undefined, { titleSize: data.fontSizes?.bodyFontSize, gapOverride: data.fontSizes?.itemGap });
 
@@ -71,7 +73,7 @@ export default function ListCard({ data }: { data: ListCardData }) {
         fontSize: 26, color: c.muted, letterSpacing: 1, fontWeight: 600,
         zIndex: 1,
       }}>
-        {BRAND.handle}
+        {brand.handle}
       </div>
     </div>
   );

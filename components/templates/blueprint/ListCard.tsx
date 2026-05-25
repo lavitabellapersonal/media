@@ -1,14 +1,16 @@
 'use client';
 
 import { ListCardData } from '@/lib/types';
-import { BRAND, THEME_COLORS } from '@/lib/templates';
+import { THEME_COLORS } from '@/lib/templates';
 import { calcItemScale, clampItems, mapVerticalAlign } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = THEME_COLORS['blueprint'];
 const mono = '"SF Mono", Menlo, "Courier New", monospace';
 const gridBg = `repeating-linear-gradient(0deg, transparent, transparent 39px, ${c.grid} 39px, ${c.grid} 40px), repeating-linear-gradient(90deg, transparent, transparent 39px, ${c.grid} 39px, ${c.grid} 40px)`;
 
 export default function ListCard({ data }: { data: ListCardData }) {
+  const brand = useBrand();
   const items = clampItems(data.items || [], 10);
   const { titleSize, descSize, gap } = calcItemScale(items.length, 5, undefined, undefined, undefined, { titleSize: data.fontSizes?.bodyFontSize, gapOverride: data.fontSizes?.itemGap });
 
@@ -114,7 +116,7 @@ export default function ListCard({ data }: { data: ListCardData }) {
         background: 'rgba(10,36,99,0.9)', borderTop: `2px solid ${c.line}`,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}>
-        <span style={{ fontFamily: mono, color: c.primary, fontSize: 24 }}>{BRAND.footer}</span>
+        <span style={{ fontFamily: mono, color: c.primary, fontSize: 24 }}>{brand.footer}</span>
       </div>
     </div>
   );

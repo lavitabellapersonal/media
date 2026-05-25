@@ -1,12 +1,15 @@
+'use client';
 
 
 import { ComparisonCardData } from '@/lib/types';
-import { BRAND, THEME_COLORS } from '@/lib/templates';
+import { THEME_COLORS } from '@/lib/templates';
 import { clampText, mapVerticalAlign } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = THEME_COLORS['dark-tech'];
 
 export default function ComparisonCard({ data }: { data: ComparisonCardData }) {
+  const brand = useBrand();
   const beforeText = clampText(data.beforeText || '', 150);
   const afterText = clampText(data.afterText || '', 150);
   return (
@@ -83,7 +86,7 @@ export default function ComparisonCard({ data }: { data: ComparisonCardData }) {
         height: 80, background: c.gray,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}>
-        <span style={{ color: '#fff', fontSize: 26 }}>{BRAND.footer}</span>
+        <span style={{ color: '#fff', fontSize: 26 }}>{brand.footer}</span>
       </div>
     </div>
   );

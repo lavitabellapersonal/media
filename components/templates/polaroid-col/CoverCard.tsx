@@ -1,12 +1,14 @@
 'use client';
 
 import { CoverCardData } from '@/lib/types';
-import { BRAND, THEME_COLORS } from '@/lib/templates';
+import { THEME_COLORS } from '@/lib/templates';
 import { calcTitleFontSize } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = THEME_COLORS['polaroid-col'];
 
 export default function CoverCard({ data }: { data: CoverCardData }) {
+  const brand = useBrand();
   const mainSize = calcTitleFontSize(data.titleMain || '', 44, 800, data.fontSizes?.titleFontSize);
   const accentSize = calcTitleFontSize(data.titleAccent || '', 88, 800, data.fontSizes?.titleFontSize);
 
@@ -101,7 +103,7 @@ export default function CoverCard({ data }: { data: CoverCardData }) {
           fontSize: data.fontSizes?.bodyFontSize || 36, color: c.caption,
           fontWeight: 600, fontStyle: 'italic',
         }}>
-          {data.subtitle || BRAND.slogan}
+          {data.subtitle || brand.slogan}
         </div>
       </div>
 
@@ -111,7 +113,7 @@ export default function CoverCard({ data }: { data: CoverCardData }) {
         fontSize: 26, color: c.muted, letterSpacing: 1, fontWeight: 600,
         zIndex: 1,
       }}>
-        {BRAND.handle}
+        {brand.handle}
       </div>
     </div>
   );

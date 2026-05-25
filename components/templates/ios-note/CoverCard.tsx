@@ -1,12 +1,15 @@
+'use client';
 
 
 import { CoverCardData } from '@/lib/types';
-import { BRAND, THEME_COLORS } from '@/lib/templates';
+import { THEME_COLORS } from '@/lib/templates';
 import { calcTitleFontSize } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = THEME_COLORS['ios-note'];
 
 export default function CoverCard({ data }: { data: CoverCardData }) {
+  const brand = useBrand();
   const mainSize = calcTitleFontSize(data.titleMain || '', 80, 920, data.fontSizes?.titleFontSize);
   const accentSize = calcTitleFontSize(data.titleAccent || '', 80, 920, data.fontSizes?.titleFontSize);
 
@@ -98,7 +101,7 @@ export default function CoverCard({ data }: { data: CoverCardData }) {
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
       }}>
         <span style={{ fontSize: 24, color: c.muted, fontWeight: 600 }}>
-          {BRAND.handle}
+          {brand.handle}
         </span>
         <span style={{
           fontSize: 28, fontWeight: 700, color: c.accent,

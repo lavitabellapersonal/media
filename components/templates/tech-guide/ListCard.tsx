@@ -1,12 +1,15 @@
+'use client';
 
 
 import { ListCardData } from '@/lib/types';
-import { BRAND, THEME_COLORS } from '@/lib/templates';
+import { THEME_COLORS } from '@/lib/templates';
 import { calcItemScale, clampItems, mapVerticalAlign } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = THEME_COLORS['tech-guide'];
 
 export default function ListCard({ data }: { data: ListCardData }) {
+  const brand = useBrand();
   const items = clampItems(data.items || [], 10);
   const { titleSize, descSize, gap } = calcItemScale(items.length, 5, undefined, undefined, undefined, { titleSize: data.fontSizes?.bodyFontSize, gapOverride: data.fontSizes?.itemGap });
 
@@ -79,7 +82,7 @@ export default function ListCard({ data }: { data: ListCardData }) {
         position: 'absolute', bottom: 50, right: 80,
         fontSize: 24, color: c.muted, fontWeight: 600, fontFamily: 'monospace',
       }}>
-        {BRAND.handle}
+        {brand.handle}
       </div>
     </div>
   );

@@ -1,10 +1,12 @@
 'use client';
 
 import { CTACardData } from '@/lib/types';
-import { BRAND } from '@/lib/templates';
+
 import { calcItemScale, clampItems, mapVerticalAlign } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 export default function CTACard({ data }: { data: CTACardData }) {
+  const brand = useBrand();
   const steps = clampItems(data.steps || [], 6);
   const { titleSize: stepTitleSize, descSize: stepDescSize, gap: stepGap } = calcItemScale(steps.length, 3, 30, 22, 28, { titleSize: data.fontSizes?.bodyFontSize, gapOverride: data.fontSizes?.itemGap });
 
@@ -103,13 +105,13 @@ export default function CTACard({ data }: { data: CTACardData }) {
           fontSize: 52, fontWeight: 900, color: '#fff',
           textShadow: '0 0 15px rgba(0,240,255,0.4)',
         }}>
-          {BRAND.name}
+          {brand.name}
         </div>
         <div style={{
           fontSize: 28, color: '#00f0ff', marginTop: 12,
           textShadow: '0 0 10px rgba(0,240,255,0.4)',
         }}>
-          {BRAND.slogan}
+          {brand.slogan}
         </div>
       </div>
 
@@ -120,7 +122,7 @@ export default function CTACard({ data }: { data: CTACardData }) {
         borderTop: '1px solid rgba(0,240,255,0.2)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}>
-        <span style={{ color: 'rgba(0,240,255,0.7)', fontSize: 26, textShadow: '0 0 8px rgba(0,240,255,0.2)' }}>{BRAND.handle}</span>
+        <span style={{ color: 'rgba(0,240,255,0.7)', fontSize: 26, textShadow: '0 0 8px rgba(0,240,255,0.2)' }}>{brand.handle}</span>
       </div>
     </div>
   );

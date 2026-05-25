@@ -1,12 +1,14 @@
 'use client';
 
 import { CoverCardData } from '@/lib/types';
-import { BRAND, THEME_COLORS } from '@/lib/templates';
+import { THEME_COLORS } from '@/lib/templates';
 import { calcTitleFontSize } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = THEME_COLORS['newspaper-ed'];
 
 export default function CoverCard({ data }: { data: CoverCardData }) {
+  const brand = useBrand();
   const mainSize = calcTitleFontSize(data.titleMain || '', 82, 880, data.fontSizes?.titleFontSize);
   const accentSize = calcTitleFontSize(data.titleAccent || '', 72, 880, data.fontSizes?.titleFontSize);
 
@@ -97,10 +99,10 @@ export default function CoverCard({ data }: { data: CoverCardData }) {
           fontSize: 38, fontWeight: 900, color: c.ink,
           fontFamily: '"Noto Serif SC", Georgia, serif',
         }}>
-          {BRAND.name}
+          {brand.name}
         </div>
         <div style={{ fontSize: 20, color: c.muted, letterSpacing: 3 }}>
-          {BRAND.slogan}
+          {brand.slogan}
         </div>
       </div>
     </div>

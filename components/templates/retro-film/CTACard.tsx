@@ -1,8 +1,9 @@
 'use client';
 
 import { CTACardData } from '@/lib/types';
-import { BRAND } from '@/lib/templates';
+
 import { calcItemScale, clampItems, mapVerticalAlign } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = {
   bg: '#FFF8E7',
@@ -16,6 +17,7 @@ const c = {
 };
 
 export default function CTACard({ data }: { data: CTACardData }) {
+  const brand = useBrand();
   const steps = clampItems(data.steps || [], 6);
   const { titleSize: stepTitleSize, descSize: stepDescSize, gap: stepGap } = calcItemScale(steps.length, 3, 40, 32, 30, { titleSize: data.fontSizes?.bodyFontSize, gapOverride: data.fontSizes?.itemGap });
 
@@ -138,7 +140,7 @@ export default function CTACard({ data }: { data: CTACardData }) {
         position: 'absolute', left: 90, bottom: 50,
         fontSize: 24, color: c.olive, letterSpacing: 1, fontWeight: 600,
       }}>
-        {BRAND.handle}
+        {brand.handle}
       </div>
     </div>
   );

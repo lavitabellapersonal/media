@@ -1,12 +1,15 @@
+'use client';
 
 
 import { ContentCardData } from '@/lib/types';
-import { BRAND, THEME_COLORS } from '@/lib/templates';
+import { THEME_COLORS } from '@/lib/templates';
 import { calcItemScale, clampItems, mapVerticalAlign } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = THEME_COLORS['dark-tech'];
 
 export default function ContentCard({ data }: { data: ContentCardData }) {
+  const brand = useBrand();
   const paragraphs = clampItems(data.paragraphs || [], 8);
   const { titleSize: paraSize, gap } = calcItemScale(paragraphs.length, 4, 28, 28, 25, { titleSize: data.fontSizes?.bodyFontSize, gapOverride: data.fontSizes?.itemGap });
 
@@ -45,7 +48,7 @@ export default function ContentCard({ data }: { data: ContentCardData }) {
         height: 80, background: 'rgba(0,0,0,0.3)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}>
-        <span style={{ color: '#fff', fontSize: 26 }}>{BRAND.footer}</span>
+        <span style={{ color: '#fff', fontSize: 26 }}>{brand.footer}</span>
       </div>
     </div>
   );

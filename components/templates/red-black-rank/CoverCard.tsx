@@ -1,10 +1,13 @@
+'use client';
 import { CoverCardData } from '@/lib/types';
-import { BRAND, THEME_COLORS } from '@/lib/templates';
+import { THEME_COLORS } from '@/lib/templates';
 import { calcTitleFontSize } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = THEME_COLORS['red-black-rank'];
 
 export default function CoverCard({ data }: { data: CoverCardData }) {
+  const brand = useBrand();
   const mainSize = calcTitleFontSize(data.titleMain || '', 72, 920, data.fontSizes?.titleFontSize);
   const accentSize = calcTitleFontSize(data.titleAccent || '', 96, 920, data.fontSizes?.titleFontSize);
 
@@ -77,8 +80,8 @@ export default function CoverCard({ data }: { data: CoverCardData }) {
         display: 'flex', alignItems: 'center', padding: '0 80px', gap: 30,
       }}>
         <div>
-          <div style={{ fontSize: 46, fontWeight: 900, color: c.ink }}>{BRAND.name}</div>
-          <div style={{ fontSize: 24, color: c.gold, marginTop: 8 }}>{BRAND.slogan}</div>
+          <div style={{ fontSize: 46, fontWeight: 900, color: c.ink }}>{brand.name}</div>
+          <div style={{ fontSize: 24, color: c.gold, marginTop: 8 }}>{brand.slogan}</div>
         </div>
       </div>
     </div>

@@ -1,13 +1,15 @@
 'use client';
 
 import { ContentCardData } from '@/lib/types';
-import { BRAND, THEME_COLORS } from '@/lib/templates';
+import { THEME_COLORS } from '@/lib/templates';
 import { calcItemScale, clampItems, mapVerticalAlign } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = THEME_COLORS['terminal-code'];
 const mono = '"Fira Code", "SF Mono", Menlo, "Courier New", monospace';
 
 export default function ContentCard({ data }: { data: ContentCardData }) {
+  const brand = useBrand();
   const paragraphs = clampItems(data.paragraphs || [], 8);
   const { titleSize: paraSize, gap } = calcItemScale(paragraphs.length, 4, 26, 26, 25, { titleSize: data.fontSizes?.bodyFontSize, gapOverride: data.fontSizes?.itemGap });
 
@@ -70,7 +72,7 @@ export default function ContentCard({ data }: { data: ContentCardData }) {
         height: 80, background: c.paper, borderTop: `1px solid ${c.line}`,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}>
-        <span style={{ fontFamily: mono, color: c.lineNumber, fontSize: 24 }}>{BRAND.footer}</span>
+        <span style={{ fontFamily: mono, color: c.lineNumber, fontSize: 24 }}>{brand.footer}</span>
       </div>
     </div>
   );

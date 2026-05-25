@@ -1,12 +1,14 @@
 'use client';
 
 import { ContentCardData } from '@/lib/types';
-import { BRAND, THEME_COLORS } from '@/lib/templates';
+import { THEME_COLORS } from '@/lib/templates';
 import { calcItemScale, clampItems, mapVerticalAlign } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = THEME_COLORS['newspaper-ed'];
 
 export default function ContentCard({ data }: { data: ContentCardData }) {
+  const brand = useBrand();
   const paragraphs = clampItems(data.paragraphs || [], 8);
   const { titleSize: paraSize, gap } = calcItemScale(paragraphs.length, 4, 34, 28, 28, { titleSize: data.fontSizes?.bodyFontSize, gapOverride: data.fontSizes?.itemGap });
 
@@ -70,7 +72,7 @@ export default function ContentCard({ data }: { data: ContentCardData }) {
         fontSize: 22, color: c.muted, fontWeight: 700,
         fontFamily: '"Noto Serif SC", Georgia, serif',
       }}>
-        {BRAND.handle}
+        {brand.handle}
       </div>
     </div>
   );

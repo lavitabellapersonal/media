@@ -1,13 +1,15 @@
 'use client';
 
 import { CoverCardData } from '@/lib/types';
-import { BRAND, THEME_COLORS } from '@/lib/templates';
+import { THEME_COLORS } from '@/lib/templates';
 import { calcTitleFontSize } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = THEME_COLORS['mind-map'];
 const branches = [c.branch1, c.branch2, c.branch3, c.branch4, c.branch5, c.branch6];
 
 export default function CoverCard({ data }: { data: CoverCardData }) {
+  const brand = useBrand();
   const mainSize = calcTitleFontSize(data.titleMain || '', 64, 500, data.fontSizes?.titleFontSize);
   const accentSize = calcTitleFontSize(data.titleAccent || '', 56, 500, data.fontSizes?.titleFontSize);
 
@@ -113,10 +115,10 @@ export default function CoverCard({ data }: { data: CoverCardData }) {
         flexDirection: 'column', gap: 6, background: c.paper,
       }}>
         <div style={{ fontSize: 36, fontWeight: 800, color: c.center }}>
-          {BRAND.name}
+          {brand.name}
         </div>
         <div style={{ fontSize: 20, color: c.muted }}>
-          {BRAND.slogan}
+          {brand.slogan}
         </div>
       </div>
     </div>

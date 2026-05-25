@@ -1,8 +1,9 @@
 'use client';
 
 import { CTACardData } from '@/lib/types';
-import { BRAND, THEME_COLORS } from '@/lib/templates';
+import { THEME_COLORS } from '@/lib/templates';
 import { calcItemScale, clampItems, mapVerticalAlign } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = THEME_COLORS['sticker-fun'];
 
@@ -10,6 +11,7 @@ const stepEmojis = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️
 const bgColors = [c.primaryLight, c.secondaryLight, c.accentLight, '#F3E5F5', '#FFF9C4', '#E0F2F1'];
 
 export default function CTACard({ data }: { data: CTACardData }) {
+  const brand = useBrand();
   const steps = clampItems(data.steps || [], 6);
   const { titleSize: stepTitleSize, descSize: stepDescSize, gap: stepGap } = calcItemScale(steps.length, 3, 40, 32, 30, { titleSize: data.fontSizes?.bodyFontSize, gapOverride: data.fontSizes?.itemGap });
 
@@ -111,7 +113,7 @@ export default function CTACard({ data }: { data: CTACardData }) {
         fontSize: 26, color: c.muted, letterSpacing: 1, fontWeight: 600,
         zIndex: 1,
       }}>
-        {BRAND.handle}
+        {brand.handle}
       </div>
     </div>
   );

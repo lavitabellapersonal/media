@@ -1,14 +1,16 @@
 'use client';
 
 import { ContentCardData } from '@/lib/types';
-import { BRAND, THEME_COLORS } from '@/lib/templates';
+import { THEME_COLORS } from '@/lib/templates';
 import { calcItemScale, clampItems, mapVerticalAlign } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = THEME_COLORS['sticky-memo'];
 
 const noteColors = [c.yellow, c.green, c.blue, c.pink, c.orange];
 
 export default function ContentCard({ data }: { data: ContentCardData }) {
+  const brand = useBrand();
   const paragraphs = clampItems(data.paragraphs || [], 8);
   const { titleSize: paraSize, gap } = calcItemScale(paragraphs.length, 4, 40, 28, 32, { titleSize: data.fontSizes?.bodyFontSize, gapOverride: data.fontSizes?.itemGap });
 
@@ -80,7 +82,7 @@ export default function ContentCard({ data }: { data: ContentCardData }) {
         fontSize: 26, color: 'rgba(255,255,255,0.7)', letterSpacing: 1, fontWeight: 600,
         zIndex: 1,
       }}>
-        {BRAND.handle}
+        {brand.handle}
       </div>
     </div>
   );

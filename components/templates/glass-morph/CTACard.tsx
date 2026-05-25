@@ -1,12 +1,14 @@
 'use client';
 
 import { CTACardData } from '@/lib/types';
-import { BRAND, THEME_COLORS } from '@/lib/templates';
+import { THEME_COLORS } from '@/lib/templates';
 import { calcItemScale, clampItems, mapVerticalAlign } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = THEME_COLORS['glass-morph'];
 
 export default function CTACard({ data }: { data: CTACardData }) {
+  const brand = useBrand();
   const steps = clampItems(data.steps || [], 6);
   const { titleSize: stepTitleSize, descSize: stepDescSize, gap: stepGap } = calcItemScale(steps.length, 3, 30, 22, 28, { titleSize: data.fontSizes?.bodyFontSize, gapOverride: data.fontSizes?.itemGap });
 
@@ -82,8 +84,8 @@ export default function CTACard({ data }: { data: CTACardData }) {
         borderRadius: 24, padding: 40, textAlign: 'center',
         boxShadow: '0 8px 32px rgba(167,139,250,0.15)',
       }}>
-        <div style={{ fontSize: 52, fontWeight: 900, color: '#fff', textShadow: '0 0 30px rgba(167,139,250,0.3)' }}>{BRAND.name}</div>
-        <div style={{ fontSize: 28, color: c.primary, marginTop: 12 }}>{BRAND.slogan}</div>
+        <div style={{ fontSize: 52, fontWeight: 900, color: '#fff', textShadow: '0 0 30px rgba(167,139,250,0.3)' }}>{brand.name}</div>
+        <div style={{ fontSize: 28, color: c.primary, marginTop: 12 }}>{brand.slogan}</div>
       </div>
 
       <div style={{
@@ -92,7 +94,7 @@ export default function CTACard({ data }: { data: CTACardData }) {
         backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}>
-        <span style={{ color: 'rgba(255,255,255,0.8)', fontSize: 26 }}>{BRAND.footer}</span>
+        <span style={{ color: 'rgba(255,255,255,0.8)', fontSize: 26 }}>{brand.footer}</span>
       </div>
     </div>
   );

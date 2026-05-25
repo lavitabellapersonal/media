@@ -1,13 +1,15 @@
 'use client';
 
 import { CoverCardData } from '@/lib/types';
-import { BRAND, THEME_COLORS } from '@/lib/templates';
+import { THEME_COLORS } from '@/lib/templates';
 import { calcTitleFontSize } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = THEME_COLORS['terminal-code'];
 const mono = '"Fira Code", "SF Mono", Menlo, "Courier New", monospace';
 
 export default function CoverCard({ data }: { data: CoverCardData }) {
+  const brand = useBrand();
   const mainSize = calcTitleFontSize(data.titleMain || '', 68, 920, data.fontSizes?.titleFontSize);
   const accentSize = calcTitleFontSize(data.titleAccent || '', 88, 920, data.fontSizes?.titleFontSize);
 
@@ -89,8 +91,8 @@ export default function CoverCard({ data }: { data: CoverCardData }) {
         display: 'flex', alignItems: 'center', padding: '0 80px', gap: 30,
       }}>
         <div>
-          <div style={{ fontFamily: mono, fontSize: 44, fontWeight: 900, color: c.accent }}>{BRAND.name}</div>
-          <div style={{ fontFamily: mono, fontSize: 22, color: c.muted, marginTop: 8 }}>{BRAND.slogan}</div>
+          <div style={{ fontFamily: mono, fontSize: 44, fontWeight: 900, color: c.accent }}>{brand.name}</div>
+          <div style={{ fontFamily: mono, fontSize: 22, color: c.muted, marginTop: 8 }}>{brand.slogan}</div>
         </div>
       </div>
     </div>

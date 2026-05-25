@@ -1,12 +1,15 @@
+'use client';
 import { ContentCardData } from '@/lib/types';
-import { BRAND, THEME_COLORS } from '@/lib/templates';
+import { THEME_COLORS } from '@/lib/templates';
 import { calcItemScale, clampItems, mapVerticalAlign } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = THEME_COLORS['checklist-planner'];
 
 const timelineColors = [c.primary, c.green, c.yellow, c.red];
 
 export default function ContentCard({ data }: { data: ContentCardData }) {
+  const brand = useBrand();
   const paragraphs = clampItems(data.paragraphs || [], 8);
   const { titleSize: paraSize, gap } = calcItemScale(paragraphs.length, 4, 30, 28, 24, { titleSize: data.fontSizes?.bodyFontSize, gapOverride: data.fontSizes?.itemGap });
 
@@ -87,7 +90,7 @@ export default function ContentCard({ data }: { data: ContentCardData }) {
         position: 'absolute', bottom: 50, left: 80, right: 80,
         fontSize: 22, color: c.muted, textAlign: 'center',
       }}>
-        {BRAND.footer}
+        {brand.footer}
       </div>
     </div>
   );

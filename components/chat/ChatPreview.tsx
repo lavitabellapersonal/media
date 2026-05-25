@@ -8,6 +8,7 @@ import { trpc } from '@/lib/trpc';
 import { CardCarousel } from '@/components/CardCarousel';
 import type { CardData, ThemeId } from '@/lib/types';
 import { THEME_LABELS, THEME_ORDER } from '@/lib/templates';
+import { BrandProvider, accountToBrand } from '@/lib/brand-context';
 import { ScenePlanner } from '@/components/chat/ScenePlanner';
 import type { ScenePlanItem } from '@/lib/image2/scene-prompts';
 import { BodyQualityPanel } from '@/components/chat/BodyQualityPanel';
@@ -80,6 +81,12 @@ export function ChatPreview({ sessionId }: { sessionId: string }) {
     { id: sessionId },
     { refetchInterval: 2000 },
   );
+
+  // 2026-05-25 hotfix H1 · 拿当前 account 给图卡签名档动态化用
+  const currentAccountQ = trpc.accounts.getCurrent.useQuery(undefined, {
+    staleTime: 60_000,
+  });
+  const brand = accountToBrand(currentAccountQ.data ?? null);
   // 切换图卡主题:用户在 preview 里 dropdown 选,即时刷新 CardCarousel
   const updateThemeM = trpc.posts.update.useMutation({
     onSuccess: () => {
@@ -135,6 +142,7 @@ export function ChatPreview({ sessionId }: { sessionId: string }) {
           : 'empty';
 
   return (
+    <BrandProvider brand={brand}>
     <aside style={paneStyle}>
       {/* 顶部 header:类型 / step / status / 标题 集中展示 */}
       <div
@@ -529,6 +537,7 @@ export function ChatPreview({ sessionId }: { sessionId: string }) {
         )}
       </div>
     </aside>
+    </BrandProvider>
   );
 }
 

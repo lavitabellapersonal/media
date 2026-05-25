@@ -4,9 +4,10 @@ import { TRPCProvider } from "@/components/TRPCProvider";
 import { TopBar } from "@/components/TopBar";
 import { FontScaleProvider } from "@/components/FontScaleProvider";
 
+// 2026-05-25 hotfix H1 · title 去掉硬编码「奇哥讲AI」(多账号 SaaS)
 export const metadata: Metadata = {
-  title: "奇哥讲AI · 小红书创作助手 v0.2",
-  description: "普通职场人用 AI 每天省 2 小时",
+  title: "小红书内容创作助手 · v3",
+  description: "多账号 Agent 自媒体系统 · 智能选题 / 写作 / 图卡 / 视频",
 };
 
 export default function RootLayout({

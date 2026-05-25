@@ -1,14 +1,16 @@
 'use client';
 
 import { ListCardData } from '@/lib/types';
-import { BRAND, THEME_COLORS } from '@/lib/templates';
+import { THEME_COLORS } from '@/lib/templates';
 import { calcItemScale, clampItems, mapVerticalAlign } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = THEME_COLORS['terminal-code'];
 const mono = '"Fira Code", "SF Mono", Menlo, "Courier New", monospace';
 const syntaxColors = [c.primary, c.secondary, c.accent, c.green, c.purple];
 
 export default function ListCard({ data }: { data: ListCardData }) {
+  const brand = useBrand();
   const items = clampItems(data.items || [], 10);
   const { titleSize, descSize, gap } = calcItemScale(items.length, 5, undefined, undefined, undefined, { titleSize: data.fontSizes?.bodyFontSize, gapOverride: data.fontSizes?.itemGap });
 
@@ -92,7 +94,7 @@ export default function ListCard({ data }: { data: ListCardData }) {
         background: c.paper, borderTop: `1px solid ${c.line}`,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}>
-        <span style={{ fontFamily: mono, color: c.lineNumber, fontSize: 24 }}>{BRAND.footer}</span>
+        <span style={{ fontFamily: mono, color: c.lineNumber, fontSize: 24 }}>{brand.footer}</span>
       </div>
     </div>
   );

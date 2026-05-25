@@ -1,12 +1,15 @@
+'use client';
 
 
 import { CTACardData } from '@/lib/types';
-import { BRAND, THEME_COLORS } from '@/lib/templates';
+import { THEME_COLORS } from '@/lib/templates';
 import { calcItemScale, clampItems, mapVerticalAlign } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = THEME_COLORS['course-table'];
 
 export default function CTACard({ data }: { data: CTACardData }) {
+  const brand = useBrand();
   const steps = clampItems(data.steps || [], 6);
   const { titleSize: stepTitleSize, descSize: stepDescSize, gap: stepGap } = calcItemScale(steps.length, 3, 30, 24, 20, { titleSize: data.fontSizes?.bodyFontSize, gapOverride: data.fontSizes?.itemGap });
 
@@ -95,8 +98,8 @@ export default function CTACard({ data }: { data: CTACardData }) {
         position: 'absolute', bottom: 80, width: '100%',
         textAlign: 'center',
       }}>
-        <div style={{ fontSize: 42, fontWeight: 900, color: c.headerBg }}>{BRAND.name}</div>
-        <div style={{ fontSize: 24, color: c.muted, marginTop: 8 }}>{BRAND.slogan}</div>
+        <div style={{ fontSize: 42, fontWeight: 900, color: c.headerBg }}>{brand.name}</div>
+        <div style={{ fontSize: 24, color: c.muted, marginTop: 8 }}>{brand.slogan}</div>
       </div>
 
       {/* Footer bar */}
@@ -105,7 +108,7 @@ export default function CTACard({ data }: { data: CTACardData }) {
         background: c.headerBg,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}>
-        <span style={{ color: c.headerText, fontSize: 22 }}>{BRAND.handle}</span>
+        <span style={{ color: c.headerText, fontSize: 22 }}>{brand.handle}</span>
       </div>
     </div>
   );

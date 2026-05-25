@@ -48,6 +48,14 @@ export const accountsRouter = createTRPCRouter({
     return acc;
   }),
 
+  /** 2026-05-25 hotfix H1 · 当前 currentAccountId cookie 选中的 account
+   *  给 ChatPreview / 签名档动态化用 · 比 getDefault 更精确 (跨账号切换时正确) */
+  getCurrent: accountProcedure.query(async ({ ctx }) => {
+    return ctx.prisma.account.findUnique({
+      where: { id: ctx.accountId },
+    });
+  }),
+
   /** 创建账号（自动归当前 user）*/
   create: protectedProcedure
     .input(createAccountSchema)

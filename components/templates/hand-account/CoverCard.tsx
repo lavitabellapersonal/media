@@ -1,12 +1,15 @@
+'use client';
 
 
 import { CoverCardData } from '@/lib/types';
-import { BRAND, THEME_COLORS } from '@/lib/templates';
+import { THEME_COLORS } from '@/lib/templates';
 import { calcTitleFontSize } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = THEME_COLORS['hand-account'];
 
 export default function CoverCard({ data }: { data: CoverCardData }) {
+  const brand = useBrand();
   const mainSize = calcTitleFontSize(data.titleMain || '', 48, 920, data.fontSizes?.titleFontSize);
   const accentSize = calcTitleFontSize(data.titleAccent || '', 108, 920, data.fontSizes?.titleFontSize);
 
@@ -79,7 +82,7 @@ export default function CoverCard({ data }: { data: CoverCardData }) {
         position: 'absolute', right: 90, bottom: 55,
         fontSize: 26, color: '#999', letterSpacing: 1, fontWeight: 600,
       }}>
-        {BRAND.handle}
+        {brand.handle}
       </div>
     </div>
   );

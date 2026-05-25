@@ -1,12 +1,14 @@
 'use client';
 
 import { CTACardData } from '@/lib/types';
-import { BRAND, THEME_COLORS } from '@/lib/templates';
+import { THEME_COLORS } from '@/lib/templates';
 import { calcItemScale, clampItems, mapVerticalAlign } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = THEME_COLORS['biz-report'];
 
 export default function CTACard({ data }: { data: CTACardData }) {
+  const brand = useBrand();
   const steps = clampItems(data.steps || [], 6);
   const { titleSize: stepTitleSize, descSize: stepDescSize, gap: stepGap } = calcItemScale(steps.length, 3, 30, 22, 24, { titleSize: data.fontSizes?.bodyFontSize, gapOverride: data.fontSizes?.itemGap });
 
@@ -105,12 +107,12 @@ export default function CTACard({ data }: { data: CTACardData }) {
         borderRadius: 16, padding: 36, textAlign: 'center',
       }}>
         <div style={{ fontSize: 44, fontWeight: 800, color: c.ink }}>
-          {BRAND.name}
+          {brand.name}
         </div>
         <div style={{
           fontSize: 24, color: c.muted, marginTop: 10,
         }}>
-          {BRAND.slogan}
+          {brand.slogan}
         </div>
       </div>
 

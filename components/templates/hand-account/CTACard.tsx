@@ -1,12 +1,15 @@
+'use client';
 
 
 import { CTACardData } from '@/lib/types';
-import { BRAND, THEME_COLORS } from '@/lib/templates';
+import { THEME_COLORS } from '@/lib/templates';
 import { calcItemScale, clampItems, mapVerticalAlign } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = THEME_COLORS['hand-account'];
 
 export default function CTACard({ data }: { data: CTACardData }) {
+  const brand = useBrand();
   const steps = clampItems(data.steps || [], 6);
   const { titleSize: stepTitleSize, descSize: stepDescSize, gap: stepGap } = calcItemScale(steps.length, 3, 40, 32, 30, { titleSize: data.fontSizes?.bodyFontSize, gapOverride: data.fontSizes?.itemGap });
 
@@ -89,7 +92,7 @@ export default function CTACard({ data }: { data: CTACardData }) {
         position: 'absolute', right: 90, bottom: 55,
         fontSize: 26, color: '#999', letterSpacing: 1, fontWeight: 600,
       }}>
-        {BRAND.handle}
+        {brand.handle}
       </div>
     </div>
   );

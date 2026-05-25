@@ -33,9 +33,16 @@ function generateId() {
   return 'c' + Math.random().toString(36).slice(2, 8);
 }
 
-const CARD_SCHEMA_BASE = `
-你是账号 ${BRAND.name}（${BRAND.handle}）的内容作者。
-账号 Slogan：${BRAND.slogan}
+// 2026-05-25 hotfix H1 · 多账号化:
+// CARD_SCHEMA_BASE 原本编译时把「奇哥讲AI」拼死 → 不支持其他用户账号
+// 改成 function 接 accountName/slogan(默认 fallback 到全局 BRAND)
+function buildCardSchemaBase(accountName?: string, accountSlogan?: string): string {
+  const name = accountName || BRAND.name;
+  const handle = accountName ? `@${accountName}` : BRAND.handle;
+  const slogan = accountSlogan || BRAND.slogan;
+  return `
+你是账号 ${name}（${handle}）的内容作者。
+账号 Slogan：${slogan}
 
 ## 账号定位（严格遵守）
 - **定位**：教普通职场人用 AI 提升个人效率，应对 AI 大潮
@@ -181,10 +188,18 @@ const CARD_SCHEMA_BASE = `
 重点是「读起来真不像 AI 写的」 · 不是「字段全填」.
 有些篇可能 5 锚点只用 3 个 · 但情绪起伏自然 · 句长节奏好 · 那也是好的笔记.
 `;
+}
 
 // 拼接禁用词 / 规避词规则。block 全量 + 当前命中的 warn。
-function buildCardSchemaPrompt(opts: { blockWords: string[]; warnWords: string[] }): string {
-  const { blockWords, warnWords } = opts;
+// 2026-05-25 hotfix H1 · 加 accountName/slogan 透传给 CARD_SCHEMA_BASE
+function buildCardSchemaPrompt(opts: {
+  blockWords: string[];
+  warnWords: string[];
+  accountName?: string;
+  accountSlogan?: string;
+}): string {
+  const { blockWords, warnWords, accountName, accountSlogan } = opts;
+  const base = buildCardSchemaBase(accountName, accountSlogan);
   let extra = '';
   if (blockWords.length) {
     extra += `\n\n## 违禁词规则（强约束，违反视为生成失败）\n`
@@ -197,7 +212,7 @@ function buildCardSchemaPrompt(opts: { blockWords: string[]; warnWords: string[]
       + `${warnWords.join('、')}\n`
       + `请用同义替换，例："加V"→"欢迎关注"、"爆款"→"热门"、"必买"→"值得看看"。`;
   }
-  return CARD_SCHEMA_BASE + extra;
+  return base + extra;
 }
 
 interface AIGenerateResult {

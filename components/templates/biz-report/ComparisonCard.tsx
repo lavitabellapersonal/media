@@ -1,12 +1,14 @@
 'use client';
 
 import { ComparisonCardData } from '@/lib/types';
-import { BRAND, THEME_COLORS } from '@/lib/templates';
+import { THEME_COLORS } from '@/lib/templates';
 import { clampText, mapVerticalAlign } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = THEME_COLORS['biz-report'];
 
 export default function ComparisonCard({ data }: { data: ComparisonCardData }) {
+  const brand = useBrand();
   const beforeText = clampText(data.beforeText || '', 150);
   const afterText = clampText(data.afterText || '', 150);
 
@@ -85,7 +87,7 @@ export default function ComparisonCard({ data }: { data: ComparisonCardData }) {
         position: 'absolute', bottom: 20, right: 80,
         fontSize: 24, color: c.ink, fontWeight: 600, opacity: 0.4,
       }}>
-        {BRAND.handle}
+        {brand.handle}
       </div>
     </div>
   );

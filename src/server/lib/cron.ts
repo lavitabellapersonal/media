@@ -51,8 +51,9 @@ async function dailyReminderTask() {
     }
 
     for (const [, info] of byAccount) {
+      // 2026-05-25 hotfix H1 · 通知标题动态用账号名,不再硬编码「奇哥讲AI」
       osNotify(
-        '🔔 奇哥讲AI · 该上传昨日数据了',
+        `🔔 ${info.name} · 该上传昨日数据了`,
         `${info.name}：昨天发了 ${info.count} 篇笔记，记得到 /next 上传小红书后台截图`,
         '点击切到浏览器',
       );

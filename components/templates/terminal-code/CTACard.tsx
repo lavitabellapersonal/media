@@ -1,14 +1,16 @@
 'use client';
 
 import { CTACardData } from '@/lib/types';
-import { BRAND, THEME_COLORS } from '@/lib/templates';
+import { THEME_COLORS } from '@/lib/templates';
 import { calcItemScale, clampItems, mapVerticalAlign } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = THEME_COLORS['terminal-code'];
 const mono = '"Fira Code", "SF Mono", Menlo, "Courier New", monospace';
 const syntaxColors = [c.primary, c.secondary, c.accent, c.green, c.purple];
 
 export default function CTACard({ data }: { data: CTACardData }) {
+  const brand = useBrand();
   const steps = clampItems(data.steps || [], 6);
   const { titleSize: stepTitleSize, descSize: stepDescSize, gap: stepGap } = calcItemScale(steps.length, 3, 30, 22, 28, { titleSize: data.fontSizes?.bodyFontSize, gapOverride: data.fontSizes?.itemGap });
 
@@ -97,8 +99,8 @@ export default function CTACard({ data }: { data: CTACardData }) {
         borderRadius: 8, padding: 35, textAlign: 'center',
         border: `1px solid ${c.line}`,
       }}>
-        <div style={{ fontFamily: mono, fontSize: 48, fontWeight: 900, color: c.accent }}>{BRAND.name}</div>
-        <div style={{ fontFamily: mono, fontSize: 26, color: c.muted, marginTop: 10 }}>{BRAND.slogan}</div>
+        <div style={{ fontFamily: mono, fontSize: 48, fontWeight: 900, color: c.accent }}>{brand.name}</div>
+        <div style={{ fontFamily: mono, fontSize: 26, color: c.muted, marginTop: 10 }}>{brand.slogan}</div>
       </div>
 
       <div style={{
@@ -106,7 +108,7 @@ export default function CTACard({ data }: { data: CTACardData }) {
         background: c.paper, borderTop: `1px solid ${c.line}`,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}>
-        <span style={{ fontFamily: mono, color: c.lineNumber, fontSize: 24 }}>{BRAND.footer}</span>
+        <span style={{ fontFamily: mono, color: c.lineNumber, fontSize: 24 }}>{brand.footer}</span>
       </div>
     </div>
   );

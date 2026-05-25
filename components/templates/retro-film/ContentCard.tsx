@@ -1,8 +1,9 @@
 'use client';
 
 import { ContentCardData } from '@/lib/types';
-import { BRAND } from '@/lib/templates';
+
 import { calcItemScale, clampItems, mapVerticalAlign } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = {
   bg: '#FFF8E7',
@@ -17,6 +18,7 @@ const c = {
 };
 
 export default function ContentCard({ data }: { data: ContentCardData }) {
+  const brand = useBrand();
   const paragraphs = clampItems(data.paragraphs || [], 8);
   const { titleSize: paraSize, gap } = calcItemScale(paragraphs.length, 4, 40, 28, 32, { titleSize: data.fontSizes?.bodyFontSize, gapOverride: data.fontSizes?.itemGap });
 
@@ -91,7 +93,7 @@ export default function ContentCard({ data }: { data: ContentCardData }) {
         position: 'absolute', right: 90, bottom: 50,
         fontSize: 24, color: c.olive, letterSpacing: 1, fontWeight: 600,
       }}>
-        {BRAND.handle}
+        {brand.handle}
       </div>
     </div>
   );

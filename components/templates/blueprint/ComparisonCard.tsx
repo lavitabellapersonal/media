@@ -1,14 +1,16 @@
 'use client';
 
 import { ComparisonCardData } from '@/lib/types';
-import { BRAND, THEME_COLORS } from '@/lib/templates';
+import { THEME_COLORS } from '@/lib/templates';
 import { clampText, mapVerticalAlign } from '@/lib/card-utils';
+import { useBrand } from '@/lib/brand-context';
 
 const c = THEME_COLORS['blueprint'];
 const mono = '"SF Mono", Menlo, "Courier New", monospace';
 const gridBg = `repeating-linear-gradient(0deg, transparent, transparent 39px, ${c.grid} 39px, ${c.grid} 40px), repeating-linear-gradient(90deg, transparent, transparent 39px, ${c.grid} 39px, ${c.grid} 40px)`;
 
 export default function ComparisonCard({ data }: { data: ComparisonCardData }) {
+  const brand = useBrand();
   const beforeText = clampText(data.beforeText || '', 150);
   const afterText = clampText(data.afterText || '', 150);
 
@@ -118,7 +120,7 @@ export default function ComparisonCard({ data }: { data: ComparisonCardData }) {
         borderTop: `2px solid ${c.line}`,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}>
-        <span style={{ fontFamily: mono, color: c.primary, fontSize: 24 }}>{BRAND.footer}</span>
+        <span style={{ fontFamily: mono, color: c.primary, fontSize: 24 }}>{brand.footer}</span>
       </div>
     </div>
   );
