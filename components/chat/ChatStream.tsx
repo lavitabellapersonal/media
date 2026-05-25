@@ -118,6 +118,12 @@ export function ChatStream({
     },
   });
 
+  // 2026-05-25 v3 Phase B 件套 ① · 新增「附件」按钮 走 multimodal 路径
+  // 跟原 📊 数据截图 OCR 路径区分(那个走 recognizeMetrics 转 TSV)
+  const [pendingAttachments, setPendingAttachments] = useState<
+    Array<{ kind: 'image'; dataUrl: string; mime: string; filename: string }>
+  >([]);
+
   const submit = () => {
     const text = input.trim();
     const hasParts = pendingAttachments.length > 0;
@@ -153,12 +159,8 @@ export function ChatStream({
   const recognizeM = trpc.posts.recognizeMetrics.useMutation();
   const [pasteHint, setPasteHint] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  // 2026-05-25 v3 Phase B 件套 ① · 新增「附件」按钮 走 multimodal 路径
-  // 跟原 📊 数据截图 OCR 路径区分(那个走 recognizeMetrics 转 TSV)
+  // 件套 ① · 附件按钮的 input ref (multimodal 路径)
   const attachmentInputRef = useRef<HTMLInputElement>(null);
-  const [pendingAttachments, setPendingAttachments] = useState<
-    Array<{ kind: 'image'; dataUrl: string; mime: string; filename: string }>
-  >([]);
 
   // 新路径: 图片转 base64 加入待发列表(用户按发送时跟文字一起送给 agent multimodal)
   const addAttachment = async (file: File) => {
