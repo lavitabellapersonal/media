@@ -2,6 +2,8 @@
 
 import { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
+import { trpc } from '@/lib/trpc';
+import { TraceTimeline, stepsToTraceItems } from '@/components/trace/TraceTimeline';
 
 // SSE 事件类型
 type ProgressEvent =
@@ -40,6 +42,13 @@ interface TraceItem {
 }
 
 export default function AgentPage() {
+  // 2026-05-25 v3 Phase B 件套 ③ · 加 mode toggle:
+  //   - debug  = admin 自己调 prompt 跑新 goal (原 SSE 流, 100% 保留)
+  //   - observe = admin 观察任意用户的 run (新 trace viewer, 轮询 getRunDetailAdmin)
+  const [mode, setMode] = useState<'debug' | 'observe'>('debug');
+  const [observeUserId, setObserveUserId] = useState<string>('');
+  const [observeRunId, setObserveRunId] = useState<string>('');
+
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [trace, setTrace] = useState<TraceItem[]>([]);
   const [input, setInput] = useState('');
@@ -48,6 +57,25 @@ export default function AgentPage() {
   const [paused, setPaused] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const traceRef = useRef<HTMLDivElement>(null);
+
+  // observe 模式用 · 拉所有 user (admin 权限,layout 已挡)
+  const usersQ = trpc.agentChat.adminListUsers.useQuery(undefined, { enabled: mode === 'observe' });
+  // observe 模式 + 选中 user 后 · 拉该用户最近 50 个 run
+  const runsQ = trpc.agentChat.listAllRuns.useQuery(
+    { userIdFilter: observeUserId || undefined, limit: 50 },
+    { enabled: mode === 'observe' && !!observeUserId, refetchInterval: 5_000 },
+  );
+  // observe 模式 + 选中 run · 拉详情 (运行中每 2s 刷)
+  const detailQ = trpc.agentChat.getRunDetailAdmin.useQuery(
+    { runId: observeRunId },
+    {
+      enabled: mode === 'observe' && !!observeRunId,
+      refetchInterval: (q) => {
+        const status = (q.state.data as { run?: { status: string } } | undefined)?.run?.status;
+        return status === 'running' || status === 'paused_for_user' ? 2000 : false;
+      },
+    },
+  );
 
   // 自动滚到底
   useEffect(() => {
@@ -191,42 +219,170 @@ export default function AgentPage() {
 
   return (
     <main style={{ height: 'calc(100vh - 60px)', display: 'flex', flexDirection: 'column' }}>
-      <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
-        {/* 主对话区 */}
-        <div style={{ flex: '0 0 65%', display: 'flex', flexDirection: 'column', borderRight: '1px solid #e2e8f0', background: '#fafbfc' }}>
-          <div ref={scrollRef} style={{ flex: 1, overflowY: 'auto', padding: '20px 24px' }}>
-            {messages.length === 0 && !busy && <Empty />}
-            {messages.map(m => (
-              <Bubble key={m.id} msg={m} onClickOption={onClickOption} />
-            ))}
-            {busy && <ThinkingDots />}
-          </div>
-
-          <Composer
-            value={input}
-            setValue={setInput}
-            busy={busy}
-            paused={paused}
-            onSend={onSend}
-          />
+      {/* 顶部 mode 切换条 · 2026-05-25 v3 Phase B 件套 ③ */}
+      <div style={{
+        padding: '10px 20px', background: '#fff', borderBottom: '1px solid #e2e8f0',
+        display: 'flex', alignItems: 'center', gap: 16, fontSize: 13,
+      }}>
+        <strong style={{ fontSize: 14 }}>🧪 Admin Agent 工作台</strong>
+        <div style={{ display: 'flex', gap: 0, border: '1px solid #cbd5e1', borderRadius: 6, overflow: 'hidden' }}>
+          <button
+            onClick={() => setMode('debug')}
+            style={{
+              padding: '5px 14px', fontSize: 12, cursor: 'pointer', border: 'none',
+              background: mode === 'debug' ? '#0f172a' : '#fff',
+              color: mode === 'debug' ? '#fff' : '#475569',
+            }}
+          >
+            🔧 Debug（跑新 prompt）
+          </button>
+          <button
+            onClick={() => setMode('observe')}
+            style={{
+              padding: '5px 14px', fontSize: 12, cursor: 'pointer', border: 'none',
+              borderLeft: '1px solid #cbd5e1',
+              background: mode === 'observe' ? '#0f172a' : '#fff',
+              color: mode === 'observe' ? '#fff' : '#475569',
+            }}
+          >
+            👁 Observe（看任意用户的 run）
+          </button>
         </div>
 
-        {/* 右侧 trace */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', background: '#0f172a', color: '#e2e8f0' }}>
-          <div style={{
-            padding: '10px 16px', fontSize: 11, fontWeight: 700,
-            borderBottom: '1px solid #1e293b', textTransform: 'uppercase',
-            letterSpacing: 1, color: '#94a3b8', display: 'flex', alignItems: 'center',
-          }}>
-            <span>📊 trace</span>
-            {runId && <span style={{ marginLeft: 'auto', fontSize: 9, fontFamily: 'ui-monospace, monospace' }}>{runId.slice(0, 14)}</span>}
-          </div>
-          <div ref={traceRef} style={{ flex: 1, overflowY: 'auto', padding: '8px 16px', fontFamily: 'ui-monospace, "SF Mono", monospace', fontSize: 11, lineHeight: 1.6 }}>
-            {trace.length === 0 && <div style={{ color: '#475569', fontStyle: 'italic' }}>等待 agent 开始...</div>}
-            {trace.map((t, i) => <TraceLine key={i} item={t} />)}
-          </div>
+        {mode === 'observe' && (
+          <>
+            <label style={{ marginLeft: 12 }}>
+              用户:{' '}
+              <select
+                value={observeUserId}
+                onChange={(e) => { setObserveUserId(e.target.value); setObserveRunId(''); }}
+                style={{ padding: '4px 8px', borderRadius: 4, border: '1px solid #cbd5e1', fontSize: 12 }}
+              >
+                <option value="">— 选择 —</option>
+                {(usersQ.data ?? []).map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.displayName || u.username} (@{u.username})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              run:{' '}
+              <select
+                value={observeRunId}
+                onChange={(e) => setObserveRunId(e.target.value)}
+                disabled={!observeUserId}
+                style={{ padding: '4px 8px', borderRadius: 4, border: '1px solid #cbd5e1', fontSize: 12, minWidth: 280 }}
+              >
+                <option value="">— 选择 —</option>
+                {(runsQ.data?.items ?? []).map((r) => (
+                  <option key={r.id} value={r.id}>
+                    [{r.status}] {r.title || r.goal?.slice(0, 30) || r.id.slice(0, 8)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </>
+        )}
+
+        <div style={{ marginLeft: 'auto', fontSize: 11, color: '#94a3b8' }}>
+          {mode === 'debug' ? 'GigaCoder gpt-5.5 · SSE 实时' : (
+            detailQ.data?.run && (detailQ.data.run.status === 'running' || detailQ.data.run.status === 'paused_for_user')
+              ? '每 2s 刷新'
+              : ''
+          )}
         </div>
       </div>
+
+      {/* debug 模式: 原 SSE 调试界面 · 100% 保留 */}
+      {mode === 'debug' && (
+        <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
+          {/* 主对话区 */}
+          <div style={{ flex: '0 0 65%', display: 'flex', flexDirection: 'column', borderRight: '1px solid #e2e8f0', background: '#fafbfc' }}>
+            <div ref={scrollRef} style={{ flex: 1, overflowY: 'auto', padding: '20px 24px' }}>
+              {messages.length === 0 && !busy && <Empty />}
+              {messages.map(m => (
+                <Bubble key={m.id} msg={m} onClickOption={onClickOption} />
+              ))}
+              {busy && <ThinkingDots />}
+            </div>
+
+            <Composer
+              value={input}
+              setValue={setInput}
+              busy={busy}
+              paused={paused}
+              onSend={onSend}
+            />
+          </div>
+
+          {/* 右侧 trace */}
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', background: '#0f172a', color: '#e2e8f0' }}>
+            <div style={{
+              padding: '10px 16px', fontSize: 11, fontWeight: 700,
+              borderBottom: '1px solid #1e293b', textTransform: 'uppercase',
+              letterSpacing: 1, color: '#94a3b8', display: 'flex', alignItems: 'center',
+            }}>
+              <span>📊 trace</span>
+              {runId && <span style={{ marginLeft: 'auto', fontSize: 9, fontFamily: 'ui-monospace, monospace' }}>{runId.slice(0, 14)}</span>}
+            </div>
+            <div ref={traceRef} style={{ flex: 1, overflowY: 'auto', padding: '8px 16px', fontFamily: 'ui-monospace, "SF Mono", monospace', fontSize: 11, lineHeight: 1.6 }}>
+              {trace.length === 0 && <div style={{ color: '#475569', fontStyle: 'italic' }}>等待 agent 开始...</div>}
+              {trace.map((t, i) => <TraceLine key={i} item={t} />)}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* observe 模式: 看任意用户的任意 run */}
+      {mode === 'observe' && (
+        <div style={{ flex: 1, overflow: 'auto', padding: '20px 24px', background: '#fafbfc' }}>
+          {!observeUserId ? (
+            <div style={{ textAlign: 'center', padding: 60, color: '#94a3b8' }}>
+              👆 选择一个用户 · 然后选择该用户某个 run · 实时观察其 trace
+            </div>
+          ) : !observeRunId ? (
+            <div style={{ textAlign: 'center', padding: 60, color: '#94a3b8' }}>
+              👆 选择上方的 run 下拉 ({runsQ.data?.items?.length ?? 0} 个 run 可选)
+            </div>
+          ) : detailQ.isLoading ? (
+            <div style={{ textAlign: 'center', padding: 60, color: '#94a3b8' }}>加载中…</div>
+          ) : !detailQ.data?.run ? (
+            <div style={{ textAlign: 'center', padding: 60, color: '#ef4444' }}>找不到这条 run</div>
+          ) : (
+            <div style={{ maxWidth: 980, margin: '0 auto' }}>
+              <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16, marginBottom: 16 }}>
+                <div style={{ fontSize: 11, color: '#94a3b8' }}>
+                  status={detailQ.data.run.status} · source={detailQ.data.run.source ?? '?'} · {detailQ.data.steps.length} steps · 🪙 {detailQ.data.run.totalTokens} tok · ⏱ {(detailQ.data.run.totalMs/1000).toFixed(1)}s
+                </div>
+                <h2 style={{ fontSize: 16, fontWeight: 700, margin: '6px 0 4px' }}>{detailQ.data.run.title || '(无标题)'}</h2>
+                {detailQ.data.run.goal && (
+                  <div style={{ fontSize: 13, color: '#475569', marginTop: 4, whiteSpace: 'pre-wrap' }}>
+                    💬 {detailQ.data.run.goal}
+                  </div>
+                )}
+                {detailQ.data.run.errorMsg && (
+                  <div style={{ marginTop: 8, padding: 8, background: '#fef2f2', borderRadius: 6, fontSize: 12, color: '#b91c1c' }}>
+                    ⚠️ {detailQ.data.run.errorMsg}
+                  </div>
+                )}
+                <div style={{ marginTop: 8, fontSize: 11 }}>
+                  <Link href={`/admin/runs/${detailQ.data.run.id}`} style={{ color: '#3b82f6' }}>
+                    📋 在 trace viewer 里完整查看 →
+                  </Link>
+                </div>
+              </div>
+
+              <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16 }}>
+                <TraceTimeline
+                  steps={stepsToTraceItems(detailQ.data.steps)}
+                  emptyMessage="还没有 step"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </main>
   );
 }
