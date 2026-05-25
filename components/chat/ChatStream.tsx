@@ -120,11 +120,22 @@ export function ChatStream({
 
   const submit = () => {
     const text = input.trim();
-    if (!text || sendM.isPending) return;
-    sendM.mutate({ sessionId, content: text });
+    const hasParts = pendingAttachments.length > 0;
+    if (!text && !hasParts) return;
+    if (sendM.isPending) return;
+    if (hasParts) {
+      // 件套 ① · multimodal 路径
+      const parts = text
+        ? [{ kind: 'text' as const, text }, ...pendingAttachments]
+        : pendingAttachments;
+      sendM.mutate({ sessionId, parts });
+      setPendingAttachments([]);
+    } else {
+      sendM.mutate({ sessionId, content: text });
+    }
   };
 
-  const canSubmit = !!input.trim() && !sendM.isPending;
+  const canSubmit = (!!input.trim() || pendingAttachments.length > 0) && !sendM.isPending;
 
   // ============== 数据反馈闭环 · banner + 截图粘贴(2026-05-14) ==============
   // 拉当前账号 posts 看是否有 metrics → 没数据时 banner 显示
@@ -142,6 +153,55 @@ export function ChatStream({
   const recognizeM = trpc.posts.recognizeMetrics.useMutation();
   const [pasteHint, setPasteHint] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // 2026-05-25 v3 Phase B 件套 ① · 新增「附件」按钮 走 multimodal 路径
+  // 跟原 📊 数据截图 OCR 路径区分(那个走 recognizeMetrics 转 TSV)
+  const attachmentInputRef = useRef<HTMLInputElement>(null);
+  const [pendingAttachments, setPendingAttachments] = useState<
+    Array<{ kind: 'image'; dataUrl: string; mime: string; filename: string }>
+  >([]);
+
+  // 新路径: 图片转 base64 加入待发列表(用户按发送时跟文字一起送给 agent multimodal)
+  const addAttachment = async (file: File) => {
+    if (!file.type.startsWith('image/')) {
+      setPasteHint('⚠️ 暂仅支持图片附件 · 数据表格请点「📊 数据截图」');
+      setTimeout(() => setPasteHint(null), 5000);
+      return;
+    }
+    // 限制单图 ≤ 5MB (base64 后约 6.7MB · 接近 MessagePart 上限)
+    if (file.size > 5 * 1024 * 1024) {
+      setPasteHint('⚠️ 图片太大(> 5MB) · 请压缩后再上传');
+      setTimeout(() => setPasteHint(null), 5000);
+      return;
+    }
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result));
+        r.onerror = reject;
+        r.readAsDataURL(file);
+      });
+      setPendingAttachments((prev) => [
+        ...prev,
+        { kind: 'image', dataUrl, mime: file.type, filename: file.name },
+      ]);
+      setPasteHint(`📎 已附加 ${file.name} · 输入文字后按发送`);
+      setTimeout(() => setPasteHint(null), 4000);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setPasteHint('❌ 读取图片失败: ' + msg);
+      setTimeout(() => setPasteHint(null), 5000);
+    }
+  };
+
+  const handleAttachmentPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    for (const f of files) await addAttachment(f);
+  };
+
+  const removeAttachment = (idx: number) => {
+    setPendingAttachments((prev) => prev.filter((_, i) => i !== idx));
+  };
 
   // 共享逻辑:把一个 File 转成发给 agent 的消息
   const processImageFile = async (file: File) => {
@@ -425,6 +485,7 @@ export function ChatStream({
             {pasteHint}
           </div>
         )}
+        {/* 隐藏 input: 原 OCR / Excel / CSV 路径 */}
         <input
           ref={fileInputRef}
           type="file"
@@ -432,6 +493,52 @@ export function ChatStream({
           style={{ display: 'none' }}
           onChange={handleFilePick}
         />
+        {/* 隐藏 input: 件套 ① · 新 multimodal 附件路径 */}
+        <input
+          ref={attachmentInputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          style={{ display: 'none' }}
+          onChange={handleAttachmentPick}
+        />
+
+        {/* 附件预览条 · 件套 ① */}
+        {pendingAttachments.length > 0 && (
+          <div style={{
+            display: 'flex', gap: 8, flexWrap: 'wrap', padding: '8px 12px 0',
+            marginBottom: 4,
+          }}>
+            {pendingAttachments.map((a, i) => (
+              <div key={i} style={{
+                position: 'relative', border: '1px solid #cbd5e1', borderRadius: 6,
+                padding: 4, background: '#fff',
+              }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={a.dataUrl}
+                  alt={a.filename}
+                  style={{ display: 'block', maxWidth: 80, maxHeight: 60, borderRadius: 4 }}
+                />
+                <button
+                  type="button"
+                  onClick={() => removeAttachment(i)}
+                  title="移除"
+                  style={{
+                    position: 'absolute', top: -6, right: -6,
+                    width: 18, height: 18, borderRadius: '50%',
+                    background: '#ef4444', color: '#fff', border: 'none',
+                    cursor: 'pointer', fontSize: 11, lineHeight: 1,
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
         <div
           style={{
             background: '#f4f4f4',
@@ -443,11 +550,31 @@ export function ChatStream({
             boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
           }}
         >
+          {/* 件套 ① · 新「附件」按钮 · 多模态 · 走 sendMessage({parts}) */}
+          <button
+            type="button"
+            onClick={() => attachmentInputRef.current?.click()}
+            disabled={sendM.isPending}
+            title="附件:让 Agent 直接看图(多模态) · 适合截图/封面/演示画面/示意图"
+            style={{
+              width: 32, height: 32, flexShrink: 0,
+              border: 'none', background: 'transparent',
+              cursor: sendM.isPending ? 'wait' : 'pointer',
+              fontSize: 17, color: '#3b82f6',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              borderRadius: 8, transition: 'background 0.12s',
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = '#dbeafe')}
+            onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+          >
+            📎
+          </button>
+          {/* 原「📊 数据截图」按钮 · OCR + parseMetricsCsv 旧路径 */}
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={sendM.isPending || recognizeM.isPending}
-            title="上传:截图(OCR) / Excel(.xlsx/.xls) / CSV / TSV / TXT / JSON"
+            title="数据导入:截图/Excel/CSV → OCR → parseMetricsCsv 入库 · 仅给后台指标用"
             style={{
               width: 32,
               height: 32,
@@ -466,7 +593,7 @@ export function ChatStream({
             onMouseEnter={(e) => (e.currentTarget.style.background = '#e5e7eb')}
             onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
           >
-            📎
+            📊
           </button>
           <textarea
             value={input}

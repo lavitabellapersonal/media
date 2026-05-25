@@ -23,14 +23,18 @@ import {
   type ModelConfig,
 } from './types';
 import { PausedForUser } from './tools/interaction';
+import { messagePartsToModelContent, type MessagePart } from './message-parts';
 
 export interface RunAgentOptions {
   ctx: AgentCtx;
   systemPrompt: string;
   /// 之前轮次的对话（resume 时带上）
   priorMessages?: ModelMessage[];
-  /// 这次新加的 user message（首次 run 时用）
+  /// 这次新加的 user message（首次 run 时用 · 纯文本）
   userMessage?: string;
+  /// 2026-05-25 v3 Phase B 件套 ① · multimodal user input (text/image/file)
+  /// userParts 存在时优先, userMessage 忽略
+  userParts?: MessagePart[];
   modelConfig?: Partial<ModelConfig>;
   /// 让外部能拿流来推到 UI（SSE / Server-Sent Events）
   onProgress?: (event: AgentProgressEvent) => void;
@@ -55,11 +59,17 @@ export async function runAgent(opts: RunAgentOptions): Promise<{
   pausedQuestion?: unknown;
   errorMsg?: string;
 }> {
-  const { ctx, systemPrompt, priorMessages = [], userMessage, onProgress } = opts;
+  const { ctx, systemPrompt, priorMessages = [], userMessage, userParts, onProgress } = opts;
   const config = { ...DEFAULT_MODEL_CONFIG, ...opts.modelConfig };
 
   const messages: ModelMessage[] = [...priorMessages];
-  if (userMessage) {
+  // 件套 ① · multimodal 优先 · 否则 fallback 旧 string 路径
+  if (userParts && userParts.length > 0) {
+    const content = messagePartsToModelContent(userParts);
+    if (content.length > 0) {
+      messages.push({ role: 'user', content });
+    }
+  } else if (userMessage) {
     messages.push({ role: 'user', content: userMessage });
   }
 

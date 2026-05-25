@@ -20,6 +20,7 @@ import { runAgent } from '@/src/agents/runner';
 import { ORCHESTRATOR_SYSTEM_PROMPT } from '@/src/agents/system-prompts';
 import { nextPostId } from '../../lib/post-id';
 import type { AgentCtx } from '@/src/agents/types';
+import { MessagePartSchema, messagePartsToText, messagePartsToModelContent, type MessagePart } from '@/src/agents/message-parts';
 import { detectBanned, getBannedDict } from '@/lib/banned-words';
 import { suggestBannedReplacements } from '@/lib/banned-suggest';
 import { criticDiagnose } from '@/src/server/lib/critic-diagnose';
@@ -87,8 +88,17 @@ function serializeStepsToMessages(
   for (const s of steps) {
     switch (s.type) {
       case 'user_input': {
-        const text = (s.output as { text?: string } | null)?.text ?? '';
-        if (text.trim()) out.push({ role: 'user', content: text });
+        const o = s.output as { text?: string; parts?: MessagePart[] } | null;
+        // 件套 ① 多模态 · 优先 parts
+        if (o?.parts && Array.isArray(o.parts) && o.parts.length > 0) {
+          const content = messagePartsToModelContent(o.parts);
+          if (content.length > 0) {
+            out.push({ role: 'user', content });
+          }
+        } else {
+          const text = o?.text ?? '';
+          if (text.trim()) out.push({ role: 'user', content: text });
+        }
         break;
       }
       case 'assistant_text': {
@@ -314,13 +324,23 @@ export const agentChatRouter = createTRPCRouter({
       });
     }),
 
-  /** 用户发消息:写 user_input step + fire-and-forget runAgent */
+  /** 用户发消息:写 user_input step + fire-and-forget runAgent
+   *
+   * 2026-05-25 v3 Phase B 件套 ① · 支持 multimodal parts (图片附件)
+   *   - content (纯文本, 旧调用方式 · 向后兼容)
+   *   - parts (multimodal · 新方式 · text/image/file)
+   *   - 二选一或都给 (parts 优先, content 作为补充文本)
+   */
   sendMessage: accountProcedure
     .input(
       z.object({
         sessionId: z.string(),
-        content: z.string().min(1).max(8000),
-      }),
+        content: z.string().max(8000).optional(),
+        parts: z.array(MessagePartSchema).max(20).optional(),
+      }).refine(
+        (d) => (d.content && d.content.length > 0) || (d.parts && d.parts.length > 0),
+        { message: '需要 content 或 parts 至少一个' },
+      ),
     )
     .mutation(async ({ ctx, input }) => {
       await ensureSessionOwned(
@@ -331,11 +351,10 @@ export const agentChatRouter = createTRPCRouter({
       );
 
       // 拉历史 step(序列化成 priorMessages 喂给 LLM,让它知道之前的对话)
-      // 在写 user_input 之前拉,避免把当前这条也拉进去(会通过 userMessage 单独传)
       const priorSteps = await ctx.prisma.agentStep.findMany({
         where: { runId: input.sessionId },
         orderBy: { index: 'asc' },
-        take: 200, // 上限,避免 token 爆掉
+        take: 200,
         select: {
           type: true,
           toolName: true,
@@ -346,18 +365,40 @@ export const agentChatRouter = createTRPCRouter({
       });
       const priorMessages = serializeStepsToMessages(priorSteps);
 
+      // 决定 user 这一步存什么 + 喂给 runAgent 什么
+      // 优先 parts (multimodal); content 单独时是旧路径; 都有时 parts 包含 content 作为 text part
+      let userParts: MessagePart[] | undefined;
+      let userMessageText: string | undefined;
+      let stepOutput: { text?: string; parts?: MessagePart[] };
+
+      if (input.parts && input.parts.length > 0) {
+        // multimodal 路径
+        userParts = input.parts;
+        // 如果还附带了 content, 当成额外的 text part 加进去
+        if (input.content && input.content.trim()) {
+          userParts = [{ kind: 'text', text: input.content }, ...userParts];
+        }
+        stepOutput = {
+          parts: userParts,
+          // text fallback 给 trace viewer / 历史回放显示
+          text: messagePartsToText(userParts),
+        };
+      } else {
+        // 旧文本路径
+        userMessageText = input.content!;
+        stepOutput = { text: userMessageText };
+      }
+
       const nextIndex = await getNextStepIndex(ctx.prisma, input.sessionId);
       const userStep = await ctx.prisma.agentStep.create({
         data: {
           runId: input.sessionId,
           index: nextIndex,
           type: 'user_input',
-          output: { text: input.content },
+          output: stepOutput,
         },
       });
 
-      // run 状态切到 running,清掉旧的 paused/error 状态(让 run 跨多轮复用)
-      // pausedQuestion 是 Json?,清空要用 Prisma.JsonNull;errorMsg 是 String? 直接 null
       await ctx.prisma.agentRun.update({
         where: { id: input.sessionId },
         data: {
@@ -368,8 +409,6 @@ export const agentChatRouter = createTRPCRouter({
         },
       });
 
-      // fire-and-forget runAgent。priorMessages = 历史 step 序列化,
-      // userMessage = 当前用户输入,合起来 LLM 看到完整对话
       let stepCounter = nextIndex + 1;
       const agentCtx: AgentCtx = {
         prisma: ctx.prisma,
@@ -382,7 +421,8 @@ export const agentChatRouter = createTRPCRouter({
         ctx: agentCtx,
         systemPrompt: ORCHESTRATOR_SYSTEM_PROMPT,
         priorMessages,
-        userMessage: input.content,
+        userMessage: userMessageText,
+        userParts,
       }).catch((e) => {
         console.error('[agentChat.sendMessage] runAgent failed:', e);
       });
