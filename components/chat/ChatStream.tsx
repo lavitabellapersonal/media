@@ -1004,22 +1004,35 @@ function StepView({ step }: { step: StepItem }) {
         </details>
       );
     case 'step_change': {
+      // 2026-05-27 hotfix U · 从灰细线改为亮色 pill,让用户一眼看到进入哪一步
       const out = step.output as { step?: string } | null;
+      const STEP_LABEL: Record<string, string> = {
+        brief: '🎯 选题',
+        mediaType: '🧭 类型',
+        generate: '✨ 生成',
+        media: '🎨 媒体',
+        publish: '🚀 发布',
+        review: '📊 复盘',
+      };
+      const label = STEP_LABEL[out?.step ?? ''] ?? (out?.step ?? '下一步');
       return (
-        <div
-          style={{
-            alignSelf: 'center',
-            fontSize: 11,
-            color: '#9ca3af',
-            padding: '8px 0',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-          }}
-        >
-          <span style={{ flex: 1, height: 1, background: '#f3f4f6' }} />
-          <span>切换到 {out?.step ?? '下一步'}</span>
-          <span style={{ flex: 1, height: 1, background: '#f3f4f6' }} />
+        <div style={{ alignSelf: 'center', padding: '12px 0' }}>
+          <div
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '8px 18px',
+              background: '#ecfdf5', // emerald-50
+              border: '1.5px solid #6ee7b7', // emerald-300
+              borderRadius: 999,
+              color: '#047857', // emerald-700
+              fontSize: 14,
+              fontWeight: 600,
+            }}
+          >
+            → 进入 {label}
+          </div>
         </div>
       );
     }

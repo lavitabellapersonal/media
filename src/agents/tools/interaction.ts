@@ -75,7 +75,7 @@ export function buildInteractionTools(ctx: AgentCtx) {
           'confirm_publish',
           'free_form',
         ]),
-        question: z.string().describe('问用户的具体问题(1-2 句,口语化)'),
+        question: z.string().describe('问用户的具体问题(1-2 句,口语化)。**必须主动提及「右侧预览面板能看到 [相关字段]」让用户知道去哪看**,例:「选题骨架这样行吗?右侧能看到 主题/角度/受众/要点」或「正文写完了,右侧能看到 违禁词 + critic 建议」。不要说「大纲」(UI 标签叫「骨架」,会让用户找不到)'),
         options: z.array(z.string()).max(8).optional()
           .describe('给用户的可选答案,最多 8 个(选题阶段建议给 5-6 个让用户横向对比);不传则用户自由回复'),
         artifactType: z

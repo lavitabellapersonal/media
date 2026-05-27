@@ -3,7 +3,7 @@
 // 智能创作 chat 的实时预览面板
 // 复刻 v2 chat ChatPreview 的设计:作品(Post)状态实时同步显示
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { trpc } from '@/lib/trpc';
 import { CardCarousel } from '@/components/CardCarousel';
 import type { CardData, ThemeId } from '@/lib/types';
@@ -56,6 +56,20 @@ function isVideoForm(cf: string | null | undefined): boolean {
   return cf === 'video' || cf === 'short_video' || cf === 'long_video';
 }
 
+/** 2026-05-27 hotfix U · 用 post.updatedAt 做 cache-bust,防浏览器复用旧视频/图片
+ *  当 agent 重新渲染视频或换封面时 post.updatedAt 会更新, query string 跟着变
+ *  浏览器无法 cache hit → 强制重新拉新资源
+ */
+function withCacheBust(
+  url: string | null | undefined,
+  version: Date | string | null | undefined,
+): string {
+  if (!url) return '';
+  const v = version ? new Date(version).getTime() : Date.now();
+  const u = url.startsWith('/') || url.startsWith('http') ? url : `/${url}`;
+  return `${u}${u.includes('?') ? '&' : '?'}v=${v}`;
+}
+
 /** 2026-05-19 v8 · 推断 videoType(老 post 没 videoType 字段,按 contentForm 推) */
 function getVideoType(
   cf: string | null | undefined,
@@ -82,8 +96,20 @@ export function ChatPreview({ sessionId }: { sessionId: string }) {
 
   const sessQ = trpc.agentChat.getSession.useQuery(
     { id: sessionId },
-    { refetchInterval: 2000 },
+    { refetchInterval: 1500 },
   );
+
+  // 2026-05-27 hotfix U · post.updatedAt 变化时立即 invalidate, 让子组件吃到新数据
+  //   (轮询 1.5s 拉到新 updatedAt → 此 effect 触发 → invalidate → 各子组件 src cache-bust 跟着变)
+  const lastUpdatedAtRef = useRef<string | null>(null);
+  useEffect(() => {
+    const ts = sessQ.data?.session?.post?.updatedAt;
+    const tsStr = ts ? new Date(ts).toISOString() : null;
+    if (tsStr && tsStr !== lastUpdatedAtRef.current) {
+      lastUpdatedAtRef.current = tsStr;
+      void utils.agentChat.getSession.invalidate({ id: sessionId });
+    }
+  }, [sessQ.data?.session?.post?.updatedAt, sessionId, utils]);
 
   // 2026-05-25 hotfix H1 · 拿当前 account 给图卡签名档动态化用
   const currentAccountQ = trpc.accounts.getCurrent.useQuery(undefined, {
@@ -671,7 +697,7 @@ function ShortVideoStatusView({
       {isDone && (
         <div style={{ marginTop: 8 }}>
           <video
-            src={`/${post.videoUrl}`}
+            src={withCacheBust(post.videoUrl, post.updatedAt)}
             controls
             style={{
               width: '100%',
@@ -682,7 +708,7 @@ function ShortVideoStatusView({
           />
           <div style={{ marginTop: 6, display: 'flex', gap: 8 }}>
             <a
-              href={`/${post.videoUrl}`}
+              href={withCacheBust(post.videoUrl, post.updatedAt)}
               download={`${post.id}-short.mp4`}
               style={{
                 padding: '6px 12px',
@@ -745,7 +771,7 @@ function VoiceNarrationView({
       </div>
       <audio
         controls
-        src={url.startsWith('/') ? url : `/${url}`}
+        src={withCacheBust(url, generatedAt)}
         style={{ width: '100%', height: 32 }}
       />
       <div style={{ marginTop: 6, fontSize: 11, color: '#047857' }}>
@@ -897,7 +923,7 @@ function VideoRenderStatusView({
       {isDone && (
         <div style={{ marginTop: 8 }}>
           <video
-            src={`/api/videos/${post.id}`}
+            src={withCacheBust(`/api/videos/${post.id}`, post.updatedAt)}
             controls
             style={{
               width: '100%',
@@ -907,7 +933,7 @@ function VideoRenderStatusView({
             }}
           />
           <a
-            href={`/api/videos/${post.id}`}
+            href={withCacheBust(`/api/videos/${post.id}`, post.updatedAt)}
             download={`${post.id}.mp4`}
             style={{
               display: 'inline-block',
