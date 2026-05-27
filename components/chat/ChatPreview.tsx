@@ -8,7 +8,10 @@ import { trpc } from '@/lib/trpc';
 import { CardCarousel } from '@/components/CardCarousel';
 import type { CardData, ThemeId } from '@/lib/types';
 import { THEME_LABELS, THEME_ORDER } from '@/lib/templates';
-import { BrandProvider, accountToBrand } from '@/lib/brand-context';
+// 2026-05-27 hotfix R · accountToBrand 改从 @/lib/brand 引(server-safe),
+// 避免 Next.js 16 RSC 在 SSR 阶段调 'use client' module 函数报错
+import { BrandProvider } from '@/lib/brand-context';
+import { accountToBrand } from '@/lib/brand';
 import { ScenePlanner } from '@/components/chat/ScenePlanner';
 import type { ScenePlanItem } from '@/lib/image2/scene-prompts';
 import { BodyQualityPanel } from '@/components/chat/BodyQualityPanel';

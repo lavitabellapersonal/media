@@ -42,7 +42,20 @@ export async function renderCard(
     });
 
     const url = `${baseUrl}/render/${postId}/${cardIdx}`;
-    await page.goto(url, { waitUntil: 'networkidle0', timeout: 15000 });
+    try {
+      await page.goto(url, { waitUntil: 'networkidle0', timeout: 15000 });
+    } catch (err) {
+      // 2026-05-27 hotfix R · 给出诊断价值的错误(原 puppeteer 错只有一行 net::ERR_xxx)
+      const original = err instanceof Error ? err.message : String(err);
+      throw new Error(
+        `[renderCard] page.goto 失败 url=${url}\n` +
+          `原因: ${original}\n` +
+          `常见诊断:\n` +
+          `  - ERR_SSL_PROTOCOL_ERROR: middleware HTTPS redirect 把 http 跳到 https,但内部端口跑 plaintext (检查 middleware.ts isInternalHost 白名单)\n` +
+          `  - ERR_CONNECTION_REFUSED: INTERNAL_BASE_URL 端口和 PM2 实际监听端口不一致 (查 .env + ecosystem.config.js)\n` +
+          `  - 超时/404: Next.js prod 启动失败 / /render 路由 SSR 报错 (查 pm2 logs xhs-v3)`,
+      );
+    }
 
     // Wait for fonts to finish loading
     await page.evaluate(() => document.fonts.ready);

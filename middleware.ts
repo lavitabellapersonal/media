@@ -57,10 +57,16 @@ export function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
 
   // 2026-05-24 v13 P0.4 · 生产环境强制 HTTPS 重定向(走反代时看 x-forwarded-proto)
+  // 2026-05-27 hotfix R · 内部 host(127.0.0.1 / localhost / [::1]) 跳过 redirect
+  //   原因: puppeteer 渲染图卡时 page.goto('http://127.0.0.1:3344/render/...') 是内部直连,
+  //   没经 nginx 不带 x-forwarded-proto,但又是 http,被 308 redirect 到 https://localhost:3344,
+  //   而 3344 上跑的是 plaintext HTTP -> Chromium 收非 TLS 数据 ERR_SSL_PROTOCOL_ERROR.
+  //   外部 https 仍由 nginx 强制,本判断不削弱外部安全.
   if (process.env.NODE_ENV === 'production') {
     const proto = req.headers.get('x-forwarded-proto');
-    // 仅当反代明确告诉我们走 http 时才 redirect · 防止本机调试误伤
-    if (proto === 'http') {
+    const host = req.headers.get('host') ?? '';
+    const isInternalHost = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(host);
+    if (proto === 'http' && !isInternalHost) {
       const httpsUrl = new URL(req.url);
       httpsUrl.protocol = 'https:';
       return NextResponse.redirect(httpsUrl.toString(), 308);

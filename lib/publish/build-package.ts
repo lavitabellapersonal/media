@@ -57,7 +57,12 @@ function getPackageRoot(): string {
 }
 
 function getBaseUrl(): string {
-  return process.env.INTERNAL_BASE_URL || 'http://localhost:3003';
+  // 2026-05-27 hotfix R · fallback 端口动态读 PORT,对齐 PM2 实际监听
+  // (prod ecosystem.config.js PORT=3344,dev 默认 3003)
+  return (
+    process.env.INTERNAL_BASE_URL ||
+    `http://localhost:${process.env.PORT || 3003}`
+  );
 }
 
 /** 重写 outputDir 之前先清干净,避免旧文件残留(比如旧 cards 渲染图) */
