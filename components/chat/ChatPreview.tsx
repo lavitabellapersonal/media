@@ -657,6 +657,8 @@ function ShortVideoStatusView({
     videoUrl: string | null;
     videoDurationSec: number | null;
     videoRenderError: string | null;
+    /** 2026-05-27 hotfix U · cache-bust 版本号 */
+    updatedAt?: Date | string | null;
   };
 }) {
   const s = STATUS_LABEL[post.videoRenderStatus] ?? STATUS_LABEL.idle;
@@ -883,6 +885,8 @@ function VideoRenderStatusView({
     videoUrl: string | null;
     videoDurationSec: number | null;
     videoRenderError: string | null;
+    /** 2026-05-27 hotfix U · cache-bust 版本号 */
+    updatedAt?: Date | string | null;
   };
 }) {
   const s = STATUS_LABEL[post.videoRenderStatus] ?? STATUS_LABEL.idle;
