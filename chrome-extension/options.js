@@ -1,113 +1,63 @@
-// 2026-05-23 v11 P2 · 插件设置页 JS
-// 存:chrome.storage.sync.set({ backendUrl, apiToken })
-// 测连接:POST {backendUrl}/api/extension/ping with Authorization: Bearer {apiToken}
+// 2026-05-29 v3.2.0 · 极简设置页 JS
+// 不再保存 backendUrl(写死) · 不再让用户填 token · 全部走 OAuth
+// 唯一职责:显示当前连接状态 + 提供「连接 / 断开」两个按钮
 
 const $ = (id) => document.getElementById(id);
 
-// === 初始化:从 storage 加载已存配置 ===
-async function load() {
-  const cfg = await chrome.storage.sync.get(['backendUrl', 'apiToken']);
-  $('backend-url').value = cfg.backendUrl ?? 'http://localhost:3003';
-  $('api-token').value = cfg.apiToken ?? '';
-}
-
-// === 测试连接 ===
-async function testConnection() {
-  const backendUrl = $('backend-url').value.trim().replace(/\/+$/, '');
-  const apiToken = $('api-token').value.trim();
-  const statusEl = $('test-status');
-  statusEl.style.display = 'block';
-
-  if (!backendUrl) {
-    statusEl.className = 'status err';
-    statusEl.innerHTML = '❌ 请填后端地址';
-    return;
-  }
-  if (!apiToken) {
-    statusEl.className = 'status err';
-    statusEl.innerHTML = '❌ 请填 API Token(去 v3 → 🔌 浏览器插件生成)';
-    return;
-  }
-
-  statusEl.className = 'status info';
-  statusEl.innerHTML = '⏳ 测试中…';
-  $('test-btn').disabled = true;
-
-  try {
-    const res = await fetch(`${backendUrl}/api/extension/ping`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiToken}`,
-        'Content-Type': 'application/json',
-      },
-    });
-    if (!res.ok) {
-      const text = await res.text();
-      let msg = `HTTP ${res.status}`;
-      try {
-        const j = JSON.parse(text);
-        if (j.error) msg = j.error;
-      } catch {
-        msg = text.slice(0, 200);
-      }
-      statusEl.className = 'status err';
-      statusEl.innerHTML = `❌ 连接失败 · ${msg}<br/>检查:<br/>• 后端地址是否正确(不带尾斜杠)<br/>• Token 是否复制完整 / 是否已撤销`;
-      return;
-    }
-    const data = await res.json();
-    if (!data.ok) {
-      statusEl.className = 'status err';
-      statusEl.innerHTML = `❌ ${data.error ?? '未知错误'}`;
-      return;
-    }
-    statusEl.className = 'status ok';
-    statusEl.innerHTML =
-      `✅ 连接成功<br/>` +
-      `• 用户:<strong>${data.user.displayName ?? data.user.username}</strong> (@${data.user.username})<br/>` +
-      `• 小红书账号:<strong>${data.account?.name ?? '(未设置)'}</strong><br/>` +
-      `• Token 标签:${data.tokenLabel ?? '(无)'}`;
-  } catch (err) {
-    statusEl.className = 'status err';
-    statusEl.innerHTML =
-      `❌ 网络错误 · ${err.message ?? err}<br/>` +
-      `检查:<br/>• 后端是否真的在跑(浏览器打开 ${backendUrl}/login 应该出现登录页)<br/>` +
-      `• 公网部署是否用 HTTPS(http 调 https 会被 Chrome block)`;
-  } finally {
-    $('test-btn').disabled = false;
-  }
-}
-
-// === 保存配置 ===
-async function saveConfig() {
-  const backendUrl = $('backend-url').value.trim().replace(/\/+$/, '');
-  const apiToken = $('api-token').value.trim();
-  const statusEl = $('test-status');
-  statusEl.style.display = 'block';
-
-  if (!backendUrl) {
-    statusEl.className = 'status err';
-    statusEl.innerHTML = '❌ 请填后端地址';
-    return;
-  }
-  if (!apiToken) {
-    statusEl.className = 'status warn';
-    statusEl.innerHTML = '⚠️ Token 为空 · 保存后插件无法用';
-    // 仍然保存
-  }
-
-  await chrome.storage.sync.set({ backendUrl, apiToken });
-  statusEl.className = 'status ok';
-  statusEl.innerHTML = '💾 配置已保存 · 现在可以点 popup 用插件了';
-}
-
-// === Preset 按钮 ===
-document.querySelectorAll('[data-preset]').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    $('backend-url').value = btn.dataset.preset;
+async function send(msg) {
+  return new Promise((resolve) => {
+    chrome.runtime.sendMessage(msg, (resp) => resolve(resp));
   });
+}
+
+async function refreshStatus() {
+  const statusEl = $('connect-status');
+  const connectBtn = $('connect-btn');
+  const disconnectBtn = $('disconnect-btn');
+  const actionStatus = $('action-status');
+  actionStatus.innerHTML = '';
+
+  const cfg = await send({ type: 'get-config' });
+  if (cfg?.hasToken) {
+    statusEl.className = 'badge ok';
+    statusEl.textContent = '✓ 已连接 @' + (cfg.username || '未知用户');
+    connectBtn.style.display = 'none';
+    disconnectBtn.style.display = 'inline-block';
+  } else {
+    statusEl.className = 'badge warn';
+    statusEl.textContent = '⚠️ 未连接';
+    connectBtn.style.display = 'inline-block';
+    disconnectBtn.style.display = 'none';
+  }
+}
+
+$('connect-btn').addEventListener('click', async () => {
+  const actionStatus = $('action-status');
+  const btn = $('connect-btn');
+  btn.disabled = true;
+  btn.textContent = '⏳ 跳转浏览器中...';
+  actionStatus.innerHTML = '<div class="status info">浏览器弹窗已打开 · 完成授权后会自动回来</div>';
+
+  const resp = await send({ type: 'oauth-connect' });
+  btn.disabled = false;
+  btn.textContent = '🔗 连接账号';
+
+  if (resp.ok) {
+    actionStatus.innerHTML =
+      `<div class="status ok">✅ 连接成功 · 已绑定 @${resp.username || '用户'}</div>`;
+    await refreshStatus();
+  } else {
+    actionStatus.innerHTML =
+      `<div class="status err">❌ 连接失败 · ${resp.error}</div>`;
+  }
 });
 
-$('test-btn').addEventListener('click', testConnection);
-$('save-btn').addEventListener('click', saveConfig);
+$('disconnect-btn').addEventListener('click', async () => {
+  if (!confirm('确定断开连接？断开后插件无法用，需要重新点「连接账号」。')) return;
+  const actionStatus = $('action-status');
+  await send({ type: 'oauth-disconnect' });
+  actionStatus.innerHTML = '<div class="status ok">✅ 已断开 · 旧 token 已清空</div>';
+  await refreshStatus();
+});
 
-load();
+refreshStatus();

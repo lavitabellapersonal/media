@@ -99,7 +99,7 @@
 </head>
 <body>
   <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
-    <h1 style="margin: 0;">🤖 小红书助手 v3.1.0</h1>
+    <h1 style="margin: 0;">🤖 小红书助手 v3.2.0</h1>
     <button id="settings-btn" title="设置" style="
       padding: 4px 8px; font-size: 12px;
       border: 1px solid #cbd5e1; background: #fff;
@@ -108,6 +108,19 @@
   </div>
   <p class="subtitle">极简剪贴板助手 · 跳转后右下角弹「多步向导」<br/>
   <strong>不点 DOM · 你拖文件 + ⌘V 粘贴</strong></p>
+
+  <!-- 2026-05-29 v3.2.0 · 未连接账号时显示一键连接 UI · 跳过原 options 手填 -->
+  <div id="connect-area" style="display:none; margin-bottom: 12px;">
+    <div class="status warn" style="margin-bottom: 8px;">
+      ⚠️ 还没连接 xhs.tongxinyiliao.com 账号
+    </div>
+    <button id="connect-btn" class="primary" style="width:100%;">
+      🔗 连接账号（自动完成 · 无需填地址 / Token）
+    </button>
+    <p class="subtitle" style="margin-top:8px; font-size: 10px;">
+      点击后会弹浏览器窗 · 已登录则秒回 · 未登录提示登录后秒回
+    </p>
+  </div>
 
   <div id="v3-status" class="status">检测 v3…</div>
 

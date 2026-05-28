@@ -1,5 +1,5 @@
 // popup.js · 用户在扩展弹窗里的交互
-// 2026-05-23 v11 P2 · 加配置检测 · 未配置时引导去 options
+// 2026-05-29 v3.2.0 · 改造:未连接账号时显示「🔗 连接账号」一键 OAuth · 不再引导手填 token
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -9,16 +9,22 @@ async function send(msg) {
   });
 }
 
-// 2026-05-23 v11 P2 · 处理未配置 / 401 等错误 · 引导去 options
-function renderConfigError(status, error, code) {
+// 2026-05-29 v3.2.0 · token 错误时引导重新走 OAuth(替换原引导 options 手填)
+function renderTokenError(status, error, code) {
   if (code === 'NOT_CONFIGURED' || code === 'UNAUTHORIZED') {
     status.className = 'status err';
     status.innerHTML =
       `❌ ${error}<br/>` +
-      `<button id="open-opt-btn" style="margin-top:6px; padding:4px 10px; font-size:11px; border-radius:4px; border:1px solid #b91c1c; background:#fff; color:#b91c1c; cursor:pointer;">⚙️ 打开设置页</button>`;
+      `<button id="reconnect-btn" style="margin-top:6px; padding:4px 10px; font-size:11px; border-radius:4px; border:1px solid #b91c1c; background:#fff; color:#b91c1c; cursor:pointer;">🔗 重新连接账号</button>`;
     setTimeout(() => {
-      const btn = document.getElementById('open-opt-btn');
-      if (btn) btn.addEventListener('click', () => send({ type: 'open-options' }));
+      const btn = document.getElementById('reconnect-btn');
+      if (btn)
+        btn.addEventListener('click', async () => {
+          await send({ type: 'oauth-disconnect' });
+          const resp = await send({ type: 'oauth-connect' });
+          if (resp.ok) location.reload();
+          else alert('连接失败: ' + resp.error);
+        });
     }, 50);
     return true;
   }
@@ -31,24 +37,35 @@ async function init() {
   const select = $('#post-select');
   const freqArea = $('#freq-area');
   const fetchBtn = $('#fetch-btn');
+  const connectArea = $('#connect-area');
 
-  // 2026-05-23 v11 P2 · 先查配置
+  // 2026-05-29 v3.2.0 · 先查配置 · 未连接 token 走 OAuth 流程
   const cfg = await send({ type: 'get-config' });
   if (!cfg?.hasToken) {
-    status.className = 'status err';
-    status.innerHTML =
-      `❌ 还没配置 API Token<br/>` +
-      `<button id="open-opt-btn" style="margin-top:6px; padding:4px 10px; font-size:11px; border-radius:4px; border:1px solid #b91c1c; background:#fff; color:#b91c1c; cursor:pointer;">⚙️ 打开设置页</button>`;
-    setTimeout(() => {
-      document.getElementById('open-opt-btn')?.addEventListener('click', () => send({ type: 'open-options' }));
-    }, 50);
+    // 显示 connect-area + 隐藏主功能区
+    if (connectArea) connectArea.style.display = 'block';
+    status.style.display = 'none';
+    document.getElementById('connect-btn')?.addEventListener('click', async () => {
+      const btn = document.getElementById('connect-btn');
+      btn.disabled = true;
+      btn.textContent = '⏳ 跳转浏览器中...';
+      const resp = await send({ type: 'oauth-connect' });
+      if (resp.ok) {
+        btn.textContent = '✓ 已连接 @' + (resp.username || '');
+        setTimeout(() => location.reload(), 500);
+      } else {
+        btn.disabled = false;
+        btn.textContent = '🔗 连接账号（自动完成 · 无需填地址 / Token）';
+        alert('连接失败: ' + resp.error);
+      }
+    });
     return;
   }
 
   // 1. 检测 v3 连接
   const freqResp = await send({ type: 'fetch-frequency' });
   if (!freqResp || !freqResp.ok) {
-    if (renderConfigError(status, freqResp?.error ?? '未知错误', freqResp?.code)) return;
+    if (renderTokenError(status, freqResp?.error ?? '未知错误', freqResp?.code)) return;
     status.className = 'status err';
     status.innerHTML = `❌ 连不上 v3 · ${freqResp?.error?.slice(0, 100) ?? '未知错误'}`;
     return;

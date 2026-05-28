@@ -13,15 +13,8 @@
       line-height: 1.6;
       background: #fafafa;
     }
-    h1 {
-      font-size: 20px;
-      margin: 0 0 6px;
-    }
-    p.subtitle {
-      color: #64748b;
-      font-size: 13px;
-      margin: 0 0 24px;
-    }
+    h1 { font-size: 20px; margin: 0 0 6px; }
+    p.subtitle { color: #64748b; font-size: 13px; margin: 0 0 24px; }
     .card {
       background: #fff;
       border: 1px solid #e2e8f0;
@@ -29,46 +22,25 @@
       padding: 20px;
       margin-bottom: 16px;
     }
-    .card h2 {
-      font-size: 15px;
-      margin: 0 0 12px;
-      font-weight: 700;
-    }
-    label {
-      display: block;
+    .card h2 { font-size: 15px; margin: 0 0 12px; font-weight: 700; }
+    .row { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+    .row strong { color: #0f172a; }
+    .row code {
+      background: #f1f5f9;
+      padding: 2px 8px;
+      border-radius: 4px;
       font-size: 12px;
-      font-weight: 600;
-      color: #475569;
-      margin-bottom: 4px;
-      margin-top: 12px;
-    }
-    label:first-child {
-      margin-top: 0;
-    }
-    input[type="text"], input[type="url"], input[type="password"] {
-      width: 100%;
-      padding: 9px 12px;
-      font-size: 14px;
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      box-sizing: border-box;
       font-family: ui-monospace, SFMono-Regular, monospace;
     }
-    input:focus {
-      outline: 2px solid #3b82f6;
-      outline-offset: -1px;
-      border-color: #3b82f6;
-    }
-    .hint {
+    .badge {
+      display: inline-block;
+      padding: 2px 10px;
       font-size: 11px;
-      color: #94a3b8;
-      margin-top: 4px;
+      font-weight: 600;
+      border-radius: 10px;
     }
-    .btn-row {
-      display: flex;
-      gap: 10px;
-      margin-top: 18px;
-    }
+    .badge.ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+    .badge.warn { background: #fef3c7; color: #78350f; border: 1px solid #fde68a; }
     button {
       padding: 9px 18px;
       font-size: 14px;
@@ -81,21 +53,18 @@
       transition: background 0.15s;
       font-family: inherit;
     }
-    button:hover:not(:disabled) {
-      background: #f1f5f9;
-    }
+    button:hover:not(:disabled) { background: #f1f5f9; }
     button.primary {
       background: #0f172a;
       color: #fff;
       border-color: #0f172a;
     }
-    button.primary:hover:not(:disabled) {
-      background: #1e293b;
+    button.primary:hover:not(:disabled) { background: #1e293b; }
+    button.danger {
+      border-color: #fecaca;
+      color: #b91c1c;
     }
-    button:disabled {
-      opacity: 0.5;
-      cursor: wait;
-    }
+    button.danger:hover:not(:disabled) { background: #fef2f2; }
     .status {
       margin-top: 14px;
       padding: 10px 14px;
@@ -105,90 +74,51 @@
     }
     .status.ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
     .status.err { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
-    .status.warn { background: #fef3c7; color: #78350f; border: 1px solid #fde68a; }
-    .status.info { background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
-    code {
-      background: #f1f5f9;
-      padding: 1px 6px;
-      border-radius: 4px;
-      font-size: 12px;
-      font-family: ui-monospace, SFMono-Regular, monospace;
-    }
     a { color: #3b82f6; text-decoration: none; }
     a:hover { text-decoration: underline; }
-    .preset-row {
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-      margin-top: 6px;
-    }
-    .preset-row button {
-      padding: 4px 10px;
-      font-size: 11px;
-      font-weight: 500;
-    }
   </style>
 </head>
 <body>
   <h1>🔧 小红书助手 · 设置</h1>
-  <p class="subtitle">配置你的 v3 系统地址 + API Token · 让插件能连上后端</p>
+  <p class="subtitle">v3.2.0 · 后端地址已写死 · 用户无需配置</p>
 
   <div class="card">
-    <h2>1️⃣ 后端地址 + API Token</h2>
-
-    <label for="backend-url">v3 后端地址</label>
-    <input
-      type="url"
-      id="backend-url"
-      placeholder="http://localhost:3003"
-      autocomplete="off"
-    />
-    <div class="preset-row">
-      <button data-preset="http://localhost:3003">本机 dev</button>
-      <button data-preset="http://localhost:3000">本机 v1</button>
+    <h2>1️⃣ 连接状态</h2>
+    <div class="row">
+      <strong>后端服务器：</strong>
+      <code>https://xhs.tongxinyiliao.com</code>
+      <span class="badge ok">✓ 已写死，无需配置</span>
     </div>
-    <div class="hint">
-      💡 本机开发 = <code>http://localhost:3003</code> · 云端 = <code>https://你的域名</code>(不带尾斜杠)
+    <div class="row" id="connect-row">
+      <strong>账号连接：</strong>
+      <span id="connect-status" class="badge warn">⏳ 检查中...</span>
     </div>
-
-    <label for="api-token">API Token</label>
-    <input
-      type="password"
-      id="api-token"
-      placeholder="xhs_ext_xxxxxxxxxxxxxxxxxxxx"
-      autocomplete="off"
-    />
-    <div class="hint">
-      💡 在 v3 系统点头像 → <strong>🔌 浏览器插件</strong> → 「+ 生成新 token」 · 复制后粘贴这里
+    <div class="row" id="action-row" style="margin-top: 16px;">
+      <button id="connect-btn" class="primary" style="display:none;">🔗 连接账号</button>
+      <button id="disconnect-btn" class="danger" style="display:none;">🔌 断开连接</button>
     </div>
-
-    <div class="btn-row">
-      <button id="test-btn">🔌 测试连接</button>
-      <button id="save-btn" class="primary">💾 保存配置</button>
-    </div>
-
-    <div id="test-status" style="display: none;"></div>
+    <div id="action-status"></div>
   </div>
 
   <div class="card">
-    <h2>📖 怎么获取 API Token</h2>
-    <ol style="padding-left: 20px; font-size: 13px; color: #475569;">
-      <li>打开你的 v3 系统(在浏览器登录)</li>
-      <li>点 <strong>右上角头像 → 🔌 浏览器插件</strong></li>
-      <li>滑到「我的 API Tokens」</li>
-      <li>点「+ 生成新 token」 · 给它起个标签(如「我的 Mac Chrome」)</li>
-      <li>复制弹出的 token 字符串(只显示一次!)</li>
-      <li>回到本页 · 粘贴到上面 API Token 框 · 点「测试连接」</li>
-    </ol>
+    <h2>📖 工作原理</h2>
+    <p style="font-size: 13px; color: #475569;">
+      点击「🔗 连接账号」会跳转到 <a href="https://xhs.tongxinyiliao.com" target="_blank">xhs.tongxinyiliao.com</a>
+      自动完成授权（已登录则秒回，未登录引导你登录）。授权后扩展自动获得 API token 保存在本地，无需你复制粘贴。
+    </p>
+    <p style="font-size: 13px; color: #475569;">
+      <strong>跨设备：</strong>token 存在 <code>chrome.storage.sync</code>，
+      你登录同一 Google 账户的所有 Chrome 自动同步无需重连。
+    </p>
   </div>
 
   <div class="card" style="background: #fef9c3;">
-    <h2 style="color: #78350f;">⚠️ 安全提示</h2>
+    <h2 style="color: #78350f;">⚠️ 安全说明</h2>
     <ul style="padding-left: 20px; font-size: 13px; color: #78350f;">
-      <li>API Token 等于你的账号密码 · 别贴到聊天/邮件/截图</li>
-      <li>觉得 token 泄露 · 立刻去 v3 「🔌 浏览器插件」撤销该 token</li>
+      <li>API Token 等于账号密码 · 别贴到聊天/邮件/截图</li>
+      <li>觉得 token 泄露 · 点上面「🔌 断开连接」 + 重新连接（旧 token 立即失效）</li>
       <li>本插件存的 token 用 <code>chrome.storage.sync</code> · 只在你的 Chrome profile 里</li>
-      <li>不会上报到任何第三方</li>
+      <li>不上报到任何第三方</li>
     </ul>
   </div>
 

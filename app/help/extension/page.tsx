@@ -139,89 +139,68 @@ export default function ExtensionHelpPage() {
         </div>
       </div>
 
-      {/* ============ 安装 ============ */}
+      {/* ============ 安装 (2026-05-29 v3.2.0 · 6 步 → 3 步极简) ============ */}
       <div style={SECTION}>
-        <h2 style={{ fontSize: 18, margin: '0 0 14px' }}>🧩 第 2 步 · Chrome 加载扩展</h2>
+        <h2 style={{ fontSize: 18, margin: '0 0 14px' }}>🧩 第 2 步 · 装到 Chrome</h2>
         <Step n={1}>
-          <strong>打开扩展管理页</strong>:Chrome 地址栏粘贴{' '}
-          <code style={CODE}>chrome://extensions</code> 回车
+          <strong>解压</strong>下载的 zip 到任意目录（如{' '}
+          <code style={CODE}>~/xhs-helper/</code>，目录别删，删了插件就失效）
         </Step>
         <Step n={2}>
-          <strong>开启「开发者模式」</strong>:页面 <strong>右上角</strong> 的开关打开
-          (灰 → 蓝)
+          <strong>打开扩展管理页</strong>：Chrome 地址栏粘贴{' '}
+          <code style={CODE}>chrome://extensions</code> 回车
         </Step>
         <Step n={3}>
-          <strong>点「加载已解压的扩展程序」</strong>(左上角第一个按钮)·
-          选择刚才解压出的 <code style={CODE}>chrome-extension</code> 文件夹
+          <strong>右上角打开「开发者模式」</strong> →{' '}
+          <strong>点「加载已解压的扩展程序」</strong>，选刚解压的{' '}
+          <code style={CODE}>chrome-extension</code> 目录
         </Step>
         <Step n={4}>
-          <strong>钉到工具栏</strong>:Chrome 右上角拼图图标 🧩 → 找「小红书助手 v3」→ 点
-          📌 把它钉住(方便随时点)
+          <strong>钉到工具栏</strong>：Chrome 右上角拼图图标 🧩 → 找「小红书助手」→ 📌
+          钉住（方便随时点）
         </Step>
         <div style={NOTE}>
-          ✅ 装好后,工具栏会出现 🤖 图标 · 点开能看到「小红书助手 v3.0.0」面板
+          ✅ 装好后工具栏出现 🤖 图标，点开看到「小红书助手 v3.2.0」面板
         </div>
         <div style={TIP}>
-          💡 Edge / 国产 Chromium 浏览器(360 / QQ / 火狐 ...)也支持{' '}
-          <strong>同样步骤</strong> · 只是入口可能叫「扩展程序」/「插件管理」
+          💡 Edge / 360 / QQ 浏览器同样步骤，入口可能叫「扩展程序」/「插件管理」
         </div>
       </div>
 
-      {/* ============ Token 管理 ============ */}
-      <ApiTokenManager />
-
-      {/* ============ 第一次使用 ============ */}
+      {/* ============ OAuth 一键连接 (2026-05-29 v3.2.0 替代原 6 步) ============ */}
       <div style={SECTION}>
-        <h2 style={{ fontSize: 18, margin: '0 0 14px' }}>🚀 第 3 步 · 连接到 v3 系统</h2>
-        <Step n={1}>
-          在<strong>上方「我的 API Tokens」</strong>区域生成一个新 token,复制下来
-          (只显示一次 · 关闭就看不到了)
-        </Step>
+        <h2 style={{ fontSize: 18, margin: '0 0 14px' }}>🚀 第 3 步 · 一键连接账号</h2>
+        <p style={{ fontSize: 14, color: '#475569', margin: '0 0 14px' }}>
+          v3.2.0 起<strong>无需填后端地址、无需复制 Token</strong>，完全自动：
+        </p>
+        <Step n={1}>点 Chrome 工具栏上 🤖 小红书助手图标</Step>
         <Step n={2}>
-          点 Chrome 工具栏 🤖 插件图标 → 点右上角 ⚙️ 按钮 · 进设置页
-          <div style={TIP}>
-            💡 第一次装上插件后会<strong>自动弹出设置页</strong> · 不用手动找
-          </div>
+          弹窗里点 <strong>「🔗 连接账号」</strong> 蓝色按钮
         </Step>
         <Step n={3}>
-          填两项:
+          浏览器自动跳转到 <code style={CODE}>xhs.tongxinyiliao.com</code> 完成授权：
           <ul style={{ margin: '6px 0', paddingLeft: 20, fontSize: 14, color: '#475569' }}>
-            <li>
-              <strong>v3 后端地址</strong>:
-              <ul style={{ margin: '4px 0', paddingLeft: 20 }}>
-                <li>
-                  本机开发 = <code style={CODE}>http://localhost:3003</code>
-                </li>
-                <li>
-                  云端部署 = <code style={CODE}>https://你的 v3 域名</code>
-                  (不带尾斜杠)
-                </li>
-              </ul>
-            </li>
-            <li>
-              <strong>API Token</strong>:粘贴上面复制的 <code style={CODE}>xhs_ext_xxx</code>
-            </li>
+            <li><strong>已登录</strong>：1 秒自动跳回，扩展显示「✓ 已连接 @你的用户名」</li>
+            <li><strong>未登录</strong>：先在 xhs.tongxinyiliao.com 完成登录，登录后自动继续</li>
           </ul>
         </Step>
-        <Step n={4}>
-          点「🔌 测试连接」· 显示 <span style={{ color: '#065f46', fontWeight: 600 }}>✅ 连接成功 · 用户=xxx · 账号=xxx</span> 就 OK
-        </Step>
-        <Step n={5}>点「💾 保存配置」 · 现在可以正常使用插件了</Step>
-        <Step n={6}>
-          打开{' '}
-          <a
-            href="https://creator.xiaohongshu.com/publish/publish"
-            target="_blank"
-            rel="noopener"
-            style={{ color: '#3b82f6' }}
-          >
-            小红书创作中心
-          </a>{' '}
-          · 用手机号登录(扫码或短信均可)
-        </Step>
         <div style={NOTE}>
-          ✅ 配置一次就好 · token 存在 Chrome 同步存储 · 换电脑登同一 Google 账号自动同步
+          ✅ Token 自动生成 + 自动存储 · 你完全不接触 token 字符串 · 跨设备 Chrome 同步
         </div>
+        <div style={TIP}>
+          💡 之后要换账号/重连，点扩展弹窗右上角 ⚙️ → 「🔌 断开连接」+「🔗 连接账号」
+        </div>
+      </div>
+
+      {/* ============ 即将上架 Chrome Web Store ============ */}
+      <div style={{ ...SECTION, background: '#eff6ff', borderColor: '#bfdbfe' }}>
+        <h2 style={{ fontSize: 16, margin: '0 0 8px', color: '#1e40af' }}>
+          🚀 即将上架 Chrome Web Store
+        </h2>
+        <p style={{ fontSize: 13, color: '#1e40af', margin: 0 }}>
+          预计 2-3 周完成审核 · 届时从 Chrome 商店「点装」即可，
+          <strong>跳过上面第 2 步的「开发者模式」</strong>。
+        </p>
       </div>
 
       {/* ============ 发布流程 ============ */}
@@ -314,24 +293,31 @@ export default function ExtensionHelpPage() {
         </div>
       </div>
 
-      {/* ============ 给别人分发 ============ */}
+      {/* ============ 给别人分发 (2026-05-29 v3.2.0 · 公网部署后极简) ============ */}
       <div style={SECTION}>
         <h2 style={{ fontSize: 18, margin: '0 0 14px' }}>👥 给团队/朋友用</h2>
         <p style={{ fontSize: 14, color: '#475569', margin: '0 0 12px' }}>
-          这个插件不在 Chrome Web Store(还没上架)· 临时给别人用的最简办法:
+          v3.2.0 起<strong>无需对方装 v3 系统</strong>，3 步搞定：
         </p>
         <Step n={1}>
-          让对方先装上 v3 系统(给 git clone 或者整个目录拷过去)· 跑起来
-          <code style={CODE}>localhost:3003</code>
+          让对方先在{' '}
+          <a
+            href="https://xhs.tongxinyiliao.com"
+            target="_blank"
+            rel="noopener"
+            style={{ color: '#3b82f6' }}
+          >
+            xhs.tongxinyiliao.com
+          </a>{' '}
+          注册账号（凭你给的邀请码）
         </Step>
         <Step n={2}>
-          让对方登录 v3 后访问 <strong>用户菜单 → 🔌 浏览器插件</strong>(本页)·
-          点上面的「下载 .zip」按钮
+          登录后访问<strong>用户菜单 → 🔌 浏览器插件</strong>（本页）· 点上面的
+          「下载 .zip」按钮
         </Step>
-        <Step n={3}>跟着第 2/3 步装上 · 完成</Step>
-        <div style={TIP}>
-          💡 如果对方没装 v3 · 插件能装但<strong>所有功能不可用</strong>(连不上 localhost
-          后端)· 后续等系统上线公网后会同步上架 Chrome Web Store
+        <Step n={3}>跟着本页第 2/3 步装上 + 点「🔗 连接账号」· 完成</Step>
+        <div style={NOTE}>
+          ✅ Chrome Web Store 上架后改成「商店搜【小红书助手】点装」更简单
         </div>
       </div>
 
@@ -339,8 +325,12 @@ export default function ExtensionHelpPage() {
       <div style={SECTION}>
         <h2 style={{ fontSize: 18, margin: '0 0 14px' }}>🛠 故障排查</h2>
         <TroubleshootRow
-          q="插件状态显示「❌ 连不上 v3」"
-          a="v3 系统没在跑 · terminal 跑 npm run dev -- -p 3003 · 健康检查:浏览器打开 localhost:3003/login 应该出现登录页"
+          q="点「连接账号」后浏览器弹窗一直转圈不跳回"
+          a="检查 1) xhs.tongxinyiliao.com 是否能正常打开（公网阻断？） 2) Chrome 是否阻止扩展弹窗（chrome://settings → 通知 → 允许） 3) 重试一次（Chrome.identity 偶发卡 OAuth flow）"
+        />
+        <TroubleshootRow
+          q="插件状态显示「❌ 未连接 / Token 已撤销」"
+          a="点弹窗的「🔗 重新连接账号」按钮即可。常见原因：你在 v3 设置页撤销了这个 token，或换 Chrome profile 没同步到 token。"
         />
         <TroubleshootRow
           q="点「准备发布材料」后没跳转 / 没弹向导"
@@ -364,7 +354,7 @@ export default function ExtensionHelpPage() {
       <div style={{ ...SECTION, background: '#f8fafc' }}>
         <h2 style={{ fontSize: 18, margin: '0 0 10px' }}>📌 版本与反馈</h2>
         <p style={{ fontSize: 14, color: '#475569', margin: '0 0 6px' }}>
-          当前插件:<strong>v3.0.0</strong> · 设计哲学「不点小红书 DOM」(更稳更不易封号)
+          当前插件:<strong>v3.2.0</strong> · 设计哲学「不点小红书 DOM」(更稳更不易封号)
         </p>
         <p style={{ fontSize: 14, color: '#475569', margin: 0 }}>
           系统问题 / 想要新功能:在 v3 系统跟 agent 说 · 或在 GitHub issues 反馈

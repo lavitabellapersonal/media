@@ -1,33 +1,25 @@
 // background service worker (Chrome MV3)
 //
-// 2026-05-23 v11 P2 · 重构:
-//   - 后端地址不再硬编码 · 从 chrome.storage.sync 读 backendUrl
-//   - 认证用 API token(Authorization: Bearer xhs_ext_xxx)· 不依赖 cookie
-//   - 没设置 backendUrl/apiToken 时所有 v3 调用返回友好 error · 引导用户去 options
-//
-// 责任:
-//   1. 跟 v3 系统 HTTP 通信(content script CORS 受限,绕过)
-//   2. 把 popup 拿到的 payload 暂存到 chrome.storage.local
-//   3. 接 popup → "开始发布"指令 → 打开创作中心标签页
+// 2026-05-29 v3.2.0 · 简化:
+//   - 后端 URL 写死 https://xhs.tongxinyiliao.com · 用户不再需要填地址
+//   - Token 通过 OAuth 自动获取(popup「连接账号」→ chrome.identity → v3 连接页 → 自动 redirect 回扩展)
+//   - 老版本 v11 P2 用户的 storage.sync.apiToken 仍兼容 · 0 中断升级
 
-const DEFAULT_BACKEND_URL = 'http://localhost:3003';
+const BACKEND_URL = 'https://xhs.tongxinyiliao.com';
 
 /**
  * 取扩展配置 · 返回 { backendUrl, apiToken } 或 throw 友好错误
- * 没设置 token 时返回 ConfigError · popup 可识别后引导用户去 options
+ * 没设置 token 时 throw NOT_CONFIGURED · popup 可识别后引导用户点「连接账号」
  */
 async function getConfig() {
-  const cfg = await chrome.storage.sync.get(['backendUrl', 'apiToken']);
-  const backendUrl = (cfg.backendUrl ?? DEFAULT_BACKEND_URL).replace(/\/+$/, '');
+  const cfg = await chrome.storage.sync.get(['apiToken']);
   const apiToken = cfg.apiToken ?? '';
   if (!apiToken) {
-    const e = new Error(
-      '插件未配置 API Token · 请点扩展图标 → 右键 → 「选项」 · 填入 v3 后端 URL + Token',
-    );
+    const e = new Error('插件还没连接账号 · 请点扩展图标 → 「🔗 连接账号」');
     e.code = 'NOT_CONFIGURED';
     throw e;
   }
-  return { backendUrl, apiToken };
+  return { backendUrl: BACKEND_URL, apiToken };
 }
 
 /**
@@ -140,13 +132,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
-  // 2026-05-23 v11 P2 · 新增:popup 查配置 / 打开 options
+  // 2026-05-23 v11 P2 · popup 查配置
   if (msg.type === 'get-config') {
-    chrome.storage.sync.get(['backendUrl', 'apiToken'], (cfg) => {
+    chrome.storage.sync.get(['apiToken', 'connectedUsername'], (cfg) => {
       sendResponse({
         ok: true,
-        backendUrl: (cfg.backendUrl ?? DEFAULT_BACKEND_URL).replace(/\/+$/, ''),
+        backendUrl: BACKEND_URL,
         hasToken: !!cfg.apiToken,
+        username: cfg.connectedUsername ?? '',
       });
     });
     return true;
@@ -154,6 +147,49 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   if (msg.type === 'open-options') {
     chrome.runtime.openOptionsPage(() => sendResponse({ ok: true }));
+    return true;
+  }
+
+  // 2026-05-29 v3.2.0 · OAuth 连接账号 · 用 chrome.identity.launchWebAuthFlow 自动完成
+  if (msg.type === 'oauth-connect') {
+    const extId = chrome.runtime.id;
+    const url = `${BACKEND_URL}/extension/connect?ext_id=${extId}`;
+    chrome.identity.launchWebAuthFlow(
+      { url, interactive: true },
+      (redirectUrl) => {
+        if (chrome.runtime.lastError || !redirectUrl) {
+          sendResponse({
+            ok: false,
+            error: chrome.runtime.lastError?.message ?? '连接已取消',
+          });
+          return;
+        }
+        // redirectUrl 例:https://<ext_id>.chromiumapp.org/oauth?token=xxx&username=yyy
+        try {
+          const u = new URL(redirectUrl);
+          const token = u.searchParams.get('token');
+          const username = u.searchParams.get('username') ?? '';
+          if (!token) {
+            sendResponse({ ok: false, error: '回调缺 token 参数' });
+            return;
+          }
+          chrome.storage.sync.set(
+            { apiToken: token, connectedUsername: username },
+            () => sendResponse({ ok: true, username }),
+          );
+        } catch (e) {
+          sendResponse({ ok: false, error: '解析回调 URL 失败: ' + String(e) });
+        }
+      },
+    );
+    return true; // async
+  }
+
+  // 2026-05-29 v3.2.0 · 断开连接 · 清 storage 让 popup 重新走 connect
+  if (msg.type === 'oauth-disconnect') {
+    chrome.storage.sync.remove(['apiToken', 'connectedUsername'], () =>
+      sendResponse({ ok: true }),
+    );
     return true;
   }
 });

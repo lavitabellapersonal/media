@@ -1,15 +1,12 @@
 {
   "manifest_version": 3,
   "name": "小红书助手 · 自动发布桥接",
-  "version": "3.1.0",
-  "description": "v3 系统配套扩展 · 自动填充小红书发布页 + 数据回流 · 支持本机和云端 v3",
-  "permissions": ["storage", "activeTab", "scripting", "tabs"],
+  "version": "3.2.0",
+  "description": "v3 系统配套扩展 · 桥接 xhs.tongxinyiliao.com · 一键发布 + 数据回流",
+  "permissions": ["storage", "activeTab", "scripting", "tabs", "identity"],
   "host_permissions": [
     "https://creator.xiaohongshu.com/*",
-    "http://localhost/*",
-    "http://127.0.0.1/*",
-    "https://*/*",
-    "http://*/*"
+    "https://xhs.tongxinyiliao.com/*"
   ],
   "background": {
     "service_worker": "background.js"
