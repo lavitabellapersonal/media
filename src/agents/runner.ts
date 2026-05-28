@@ -83,6 +83,10 @@ export async function runAgent(opts: RunAgentOptions): Promise<{
   let pausedQuestion: unknown = undefined;
   let errorMsg: string | undefined;
   let finalText = '';
+  // 2026-05-28 hotfix S · 捕获 streamText 内部 LLM 调用错(AI SDK 默认 onError 是 just-log,不抛)
+  // 没这个变量, GigaCoder 503/usage_limit 时 finalText 会是空字符串 → 命中 fallback 误以为是用户表达不清
+  // 用 object ref · 绕过 TS 对 closure-modified let 的 narrow 失效(否则 if (x) 内 x 被 narrow 为 never)
+  const streamErrRef: { current: Error | null } = { current: null };
 
   // 给 stopWhen 用：检测到 askUserToConfirm 调用就停
   let pauseTriggered = false;
@@ -111,6 +115,13 @@ export async function runAgent(opts: RunAgentOptions): Promise<{
           return false;
         },
       ],
+      // 2026-05-28 hotfix S · 捕获 GigaCoder 503 / usage_limit / timeout 等(AI SDK 5.x 默认 onError 是 just-log)
+      // 没这个回调,失败的 streamText 会 silently return 空 text → 走 fallback 误以为是用户表达不清
+      onError: ({ error }) => {
+        const err = error instanceof Error ? error : new Error(String(error));
+        streamErrRef.current = err;
+        onProgress?.({ type: 'error', error: err.message });
+      },
       onStepFinish: async ({ text, toolCalls, toolResults, usage }) => {
         const myIndex = stepIndex++;
         const ms = 0;
@@ -171,19 +182,34 @@ export async function runAgent(opts: RunAgentOptions): Promise<{
     finalText = await result.text;
     const finishReason = await result.finishReason;
 
-    // 「空回复黑洞」fallback:LLM 没说话 + 没暂停 + 没报错 → 用户体感 agent 死了。
-    // 写一条 assistant_text step + 兜底文案,确保 finalAnswer 不为空。
-    // 触发条件:三个全部满足才注入(避免误触)。
+    // 2026-05-28 hotfix S · fallback 按原因分 3 种(替换 H1 阶段「我没完全理解」一刀切)
+    // 原老 fallback 让用户体感 agent 失忆 · 现在区分 3 种场景给精准提示
     if (!pauseTriggered && (!finalText || finalText.trim().length === 0)) {
-      finalText =
-        '我没完全理解你的请求。常见操作:\n' +
-        '• 想看历史发布数据 → 跟我说"查最近笔记表现"\n' +
-        '• 想上传新数据 → 点页面顶部"📊 导入数据",或直接把小红书后台 CSV / 截图粘贴到对话框\n' +
-        '• 想出新选题 → 告诉我账号方向、想做的话题,或近期的痛点';
+      const ranAnyTool = stepIndex > 1;
+      let fallbackKind: 'llm_error' | 'maxsteps_truncate' | 'silent';
+      let fallbackText: string;
+      const capturedErr = streamErrRef.current; // object property 访问保留 Error | null type
+      if (capturedErr) {
+        fallbackKind = 'llm_error';
+        const errSummary = capturedErr.message.slice(0, 80);
+        fallbackText = `⚠️ AI 服务暂时不稳定（${errSummary}）。等 30 秒点「重试上一条」或重新发一句。`;
+      } else if (ranAnyTool && finishReason === 'stop') {
+        fallbackKind = 'maxsteps_truncate';
+        fallbackText = `右侧能看到 trace（tool 调用结果）。告诉我「继续」或具体改动方向，我接着往下走。`;
+      } else {
+        fallbackKind = 'silent';
+        fallbackText = `这次 AI 没说话。你能再描述一下要做什么吗？例如「重新出标题」「正文改 X」「打包发布」「换图卡风格 Y」。`;
+      }
+      finalText = fallbackText;
       await persistStep(ctx, {
         index: stepIndex++,
         type: 'assistant_text',
-        output: { text: finalText, isFallback: true },
+        output: {
+          text: finalText,
+          isFallback: true,
+          fallbackKind,
+          originalError: capturedErr?.message ?? null,
+        },
         tokens: 0,
         ms: 0,
       });

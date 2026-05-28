@@ -103,6 +103,21 @@ export function ChatStream({
     }
   }, [allSteps.length]);
 
+  // 2026-05-28 hotfix S · 重试上一条 user_input(用户在 fallback banner 点击触发)
+  // 从 allSteps 倒序找最近一条 user_input,把 output.text 重发给 sendM
+  const retryLastUserInput = () => {
+    if (sendM.isPending) return;
+    for (let i = allSteps.length - 1; i >= 0; i--) {
+      const s = allSteps[i];
+      if (s.type === 'user_input') {
+        const output = s.output as { text?: string } | null;
+        const text = output?.text?.trim();
+        if (text) sendM.mutate({ sessionId, content: text });
+        return; // 只重试最近 1 条,不管成功失败
+      }
+    }
+  };
+
   const [input, setInput] = useState('');
   const sendM = trpc.agentChat.sendMessage.useMutation({
     onSuccess: () => {
@@ -430,7 +445,7 @@ export function ChatStream({
           }}
         >
           {allSteps.map((s) => (
-            <StepView key={s.id} step={s} />
+            <StepView key={s.id} step={s} onRetry={retryLastUserInput} />
           ))}
 
           {/* AI 在跑(client mutation pending 或 server status=running) */}
@@ -860,7 +875,7 @@ function PausedQuestionView({
   );
 }
 
-function StepView({ step }: { step: StepItem }) {
+function StepView({ step, onRetry }: { step: StepItem; onRetry?: () => void }) {
   switch (step.type) {
     case 'user_input':
       return (
@@ -881,7 +896,60 @@ function StepView({ step }: { step: StepItem }) {
           </div>
         </div>
       );
-    case 'assistant_text':
+    case 'assistant_text': {
+      // 2026-05-28 hotfix S · 检 isFallback 走 banner 样式 + 重试按钮(按 fallbackKind 分色)
+      const output = step.output as
+        | { text?: string; isFallback?: boolean; fallbackKind?: string; originalError?: string | null }
+        | null;
+      if (output?.isFallback === true) {
+        const STYLE: Record<string, { bg: string; border: string; color: string; icon: string }> = {
+          llm_error: { bg: '#fef2f2', border: '#fca5a5', color: '#991b1b', icon: '⚠️' },
+          maxsteps_truncate: { bg: '#fffbeb', border: '#fcd34d', color: '#92400e', icon: '⏸️' },
+          silent: { bg: '#fefce8', border: '#fde047', color: '#854d0e', icon: '🤔' },
+        };
+        const s = STYLE[output?.fallbackKind ?? 'silent'] ?? STYLE.silent;
+        return (
+          <div
+            style={{
+              alignSelf: 'stretch',
+              margin: '8px 0',
+              padding: '12px 14px',
+              background: s.bg,
+              border: `1.5px solid ${s.border}`,
+              borderRadius: 10,
+              color: s.color,
+              fontSize: 13,
+              lineHeight: 1.6,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+              <span style={{ fontSize: 16 }}>{s.icon}</span>
+              <div style={{ flex: 1, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                {output?.text ?? extractText(step)}
+              </div>
+            </div>
+            {onRetry && (
+              <button
+                onClick={onRetry}
+                style={{
+                  marginTop: 8,
+                  padding: '4px 12px',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  background: 'white',
+                  border: `1px solid ${s.border}`,
+                  borderRadius: 6,
+                  color: s.color,
+                  cursor: 'pointer',
+                  fontFamily: 'inherit',
+                }}
+              >
+                🔁 重试上一条
+              </button>
+            )}
+          </div>
+        );
+      }
       return (
         <div
           style={{
@@ -902,6 +970,7 @@ function StepView({ step }: { step: StepItem }) {
           </div>
         </div>
       );
+    }
     case 'thought':
       return (
         <details
