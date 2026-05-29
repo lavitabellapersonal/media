@@ -96,7 +96,15 @@ export function ChatPreview({ sessionId }: { sessionId: string }) {
 
   const sessQ = trpc.agentChat.getSession.useQuery(
     { id: sessionId },
-    { refetchInterval: 1500 },
+    {
+      // 2026-05-29 rev1 · 轮询门控:只在 agent running 时轮询(预览面板空闲不打 DB)
+      // running 时图卡/视频在变需要刷新;done/paused 后定格,post.updatedAt effect 也不再需要
+      refetchInterval: (q) =>
+        (q.state.data as { session?: { status?: string } } | undefined)?.session
+          ?.status === 'running'
+          ? 1500
+          : false,
+    },
   );
 
   // 2026-05-27 hotfix U · post.updatedAt 变化时立即 invalidate, 让子组件吃到新数据

@@ -46,7 +46,15 @@ export function ChatStream({
   // 轮询 session 拿最新 status / pausedQuestion(agent 跑步时变化频繁)
   const sessQ = trpc.agentChat.getSession.useQuery(
     { id: sessionId },
-    { refetchInterval: 1500 },
+    {
+      // 2026-05-29 rev1 · 轮询门控:只在 agent running 时轮询,done/paused/idle 停
+      // (6 用户挂着空闲会话不再持续打 DB · 用户发消息后 sendMessage onSuccess invalidate 唤醒)
+      refetchInterval: (q) =>
+        (q.state.data as { session?: { status?: string } } | undefined)?.session
+          ?.status === 'running'
+          ? 1500
+          : false,
+    },
   );
   const [latestIndex, setLatestIndex] = useState<number | undefined>(undefined);
 
@@ -54,7 +62,9 @@ export function ChatStream({
   const incQ = trpc.agentChat.listSteps.useQuery(
     { sessionId, afterIndex: latestIndex },
     {
-      refetchInterval: 800,
+      // 2026-05-29 rev1 · 跟随 session status · 非 running 停止 step 轮询
+      refetchInterval:
+        sessQ.data?.session?.status === 'running' ? 800 : false,
       enabled: !!sessQ.data,
     },
   );
@@ -72,6 +82,17 @@ export function ChatStream({
       void utils.agentChat.getSession.invalidate({ id: sessionId });
     }
   }, [incQ.data, utils, sessionId]);
+
+  // 2026-05-29 rev1 · 轮询门控保险:agent running→非running 瞬间补拉一次 step + session,
+  // 防止门控停轮询时漏掉最后写入的 final assistant_text step
+  const prevRunningRef = useRef(false);
+  useEffect(() => {
+    if (prevRunningRef.current && !isRunning) {
+      void utils.agentChat.listSteps.invalidate({ sessionId });
+      void utils.agentChat.getSession.invalidate({ id: sessionId });
+    }
+    prevRunningRef.current = isRunning;
+  }, [isRunning, sessionId, utils]);
 
   const initial = sessQ.data?.steps ?? [];
   const merged: StepItem[] = (() => {
