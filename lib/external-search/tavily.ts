@@ -151,6 +151,11 @@ const XHS_URL_BLACKLIST =
 const XHS_TITLE_BLACKLIST =
   /招聘|客服|帮助中心|关于我们|入驻|商家|物流|售后|官方账号|品牌合作|广告投放|开通会员|登录|注册/;
 
+/// 2026-05-29 · 平台首页 / 活动聚合页 / 榜单页(不是真实笔记内容 · 之前漏过的垃圾)
+/// 例:「小红书 - 你的生活兴趣社区」「2023红妆大赏」「年度盘点」等
+const XHS_PLATFORM_JUNK =
+  /你的生活兴趣社区|^小红书\s*[-–—·]|^小红书$|^xiaohongshu$|生活指南|大赏$|大赏\s|年度盘点|榜单首页|^热门话题$|^热搜榜/i;
+
 /**
  * 限定只搜小红书域名,返回 title + content snippet 列表。
  * 严格过滤管线:score → URL 黑名单 → title 长度 + 关键词 → title/url 双键去重。
@@ -190,6 +195,8 @@ export async function searchXiaohongshu(
     if (t.length < 8 || t.length > 80) return false;
     // 3. title 关键词黑名单(明显业务页)
     if (XHS_TITLE_BLACKLIST.test(t)) return false;
+    // 3.5 平台首页/活动聚合页/榜单页(2026-05-29 · 之前漏过的垃圾)
+    if (XHS_PLATFORM_JUNK.test(t)) return false;
     // 4. URL 黑名单(招聘/客服/商家/帮助/用户主页等)
     const u = r.url ?? '';
     if (XHS_URL_BLACKLIST.test(u)) return false;
@@ -210,4 +217,36 @@ export async function searchXiaohongshu(
   }
 
   return deduped;
+}
+
+/**
+ * 2026-05-29 · 通用 trend 搜索(不限 site · 给每日热点补量用)
+ *
+ * 跟 searchXiaohongshu 区别:**不限** xiaohongshu.com 域名。
+ * Tavily 对小红书站内索引极少(强反爬),只靠 site:xiaohongshu.com 每天只抓到个位数。
+ * 放开域名能抓到「运营号/榜单分析/选题总结」类文章(如「2026 小红书爆款选题方向」),
+ * 这些对「找选题方向」同样有价值,显著补量。沿用同一套垃圾过滤。
+ */
+export async function searchGeneralTrend(
+  query: string,
+  opts: { maxResults?: number; scoreThreshold?: number } = {},
+): Promise<TavilySearchResult[]> {
+  const { maxResults = 15, scoreThreshold = 0.3 } = opts;
+  const resp = await tavilySearch({
+    query,
+    searchDepth: 'basic',
+    maxResults,
+  });
+  const seenTitle = new Set<string>();
+  const out: TavilySearchResult[] = [];
+  for (const r of resp.results) {
+    if (typeof r.score === 'number' && r.score < scoreThreshold) continue;
+    const t = (r.title ?? '').trim();
+    if (t.length < 8 || t.length > 80) continue;
+    if (XHS_TITLE_BLACKLIST.test(t) || XHS_PLATFORM_JUNK.test(t)) continue;
+    if (seenTitle.has(t)) continue;
+    seenTitle.add(t);
+    out.push(r);
+  }
+  return out;
 }

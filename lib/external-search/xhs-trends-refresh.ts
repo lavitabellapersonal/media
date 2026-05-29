@@ -17,7 +17,7 @@
 
 import type { PrismaClient } from '@prisma/client';
 import { expandQueriesFromNiches } from './query-expand';
-import { searchXiaohongshu } from './tavily';
+import { searchXiaohongshu, searchGeneralTrend } from './tavily';
 
 export interface RefreshOptions {
   accountId: string;
@@ -240,6 +240,16 @@ const GLOBAL_HOT_QUERIES = [
   '收纳 神器 小户型',
 ];
 
+/// 2026-05-29 · 通用补量 query(不限 site · 抓选题方向/榜单总结类文章)
+/// Tavily 对小红书站内索引极少(site:xiaohongshu.com 每天只抓个位数),
+/// 放开域名补「运营号选题总结/趋势分析」类文章 · 对找选题方向同样有价值
+const GENERAL_TREND_QUERIES = [
+  '小红书 爆款 选题方向 2026',
+  '小红书 本月 热门话题 趋势',
+  '小红书 涨粉快 笔记类型',
+  '小红书 高赞 内容 选题',
+];
+
 export interface GlobalRefreshResult {
   ok: boolean;
   snapshotId: string | null;
@@ -262,12 +272,17 @@ export async function refreshGlobalDailyXhsTrends(
   const t0 = Date.now();
   const topN = opts.topN ?? 20;
 
-  // 并发跑所有 query · 每个最多拿 20 条 · 放宽 score 阈值(daily Top 想要多样性 · 不只要高分)
-  const settled = await Promise.allSettled(
-    GLOBAL_HOT_QUERIES.map((q) =>
+  // 2026-05-29 · site 限制(质量高但少) + 通用补量(不限 site · 抓选题总结类) 双管齐下
+  // 解决 Tavily 对 xiaohongshu.com 索引少 → 每天只抓个位数的问题
+  const allQueries = [...GLOBAL_HOT_QUERIES, ...GENERAL_TREND_QUERIES];
+  const settled = await Promise.allSettled([
+    ...GLOBAL_HOT_QUERIES.map((q) =>
       searchXiaohongshu(q, { maxResults: 20, scoreThreshold: 0.2 }),
     ),
-  );
+    ...GENERAL_TREND_QUERIES.map((q) =>
+      searchGeneralTrend(q, { maxResults: 15, scoreThreshold: 0.3 }),
+    ),
+  ]);
 
   const merged: Array<{
     title: string;
@@ -280,7 +295,7 @@ export async function refreshGlobalDailyXhsTrends(
   const seenUrl = new Set<string>();
 
   settled.forEach((res, idx) => {
-    const q = GLOBAL_HOT_QUERIES[idx];
+    const q = allQueries[idx];
     if (res.status === 'fulfilled') {
       for (const r of res.value) {
         if (seenTitle.has(r.title) || seenUrl.has(r.url)) continue;
@@ -333,7 +348,7 @@ export async function refreshGlobalDailyXhsTrends(
       source: 'daily_global',
       titles,
       rawText: rawText.slice(0, 6000),
-      query: GLOBAL_HOT_QUERIES.join(' | '),
+      query: allQueries.join(' | '),
     },
   });
 
