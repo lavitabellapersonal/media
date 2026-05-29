@@ -10,6 +10,9 @@ import { NextRequest, NextResponse } from 'next/server';
 
 const PUBLIC_PREFIXES = [
   '/login',
+  // 2026-05-29 hotfix X · 密码找回页 · 必须免登录可达
+  '/forgot-password',
+  '/reset-password',
   '/_next',
   '/favicon.ico',
   // /render/[postId]/[cardIdx] 是 puppeteer 截图的内部路由,不暴露给用户

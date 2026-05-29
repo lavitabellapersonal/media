@@ -107,6 +107,9 @@ function UserMenu() {
             <MenuItem href="/settings/display" onClick={() => setOpen(false)}>
               🔤 字体大小
             </MenuItem>
+            <MenuItem href="/settings/security" onClick={() => setOpen(false)}>
+              🔒 修改密码
+            </MenuItem>
             <MenuItem href="/help/extension" onClick={() => setOpen(false)}>
               🔌 浏览器插件
             </MenuItem>
@@ -124,6 +127,9 @@ function UserMenu() {
                 </div>
                 <MenuItem href="/admin/invites" onClick={() => setOpen(false)}>
                   🔑 邀请码管理
+                </MenuItem>
+                <MenuItem href="/admin/users" onClick={() => setOpen(false)}>
+                  👥 用户管理
                 </MenuItem>
                 <MenuItem href="/admin/runs" onClick={() => setOpen(false)}>
                   📊 全部 Agent 运行（admin）

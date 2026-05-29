@@ -141,3 +141,21 @@ export function readBearerToken(authHeader: string | null | undefined): string |
   if (!token.startsWith(API_TOKEN_PREFIX)) return null;
   return token;
 }
+
+// ============================================================
+// 2026-05-29 hotfix X · 密码找回(管理员一次性重置链接)
+// ============================================================
+
+/** 重置 token 前缀 · 便于识别 */
+export const RESET_TOKEN_PREFIX = 'xhs_reset_';
+/** 重置链接有效期 · 30 分钟 */
+export const RESET_TOKEN_TTL_SECONDS = 30 * 60;
+
+/**
+ * 生成一次性密码重置 token(明文)· adminIssueResetLink 返回一次
+ * 前端拼进 `${origin}/reset-password?token=<明文>` 发给用户
+ * token 的 SHA-256 hash 复用 hashApiToken()(存库不存明文)
+ */
+export function generateResetToken(): string {
+  return `${RESET_TOKEN_PREFIX}${crypto.randomBytes(36).toString('base64url')}`;
+}

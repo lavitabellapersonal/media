@@ -35,7 +35,7 @@ function LoginInner() {
           <h1 style={{ fontSize: 22, fontWeight: 800, margin: '6px 0 2px' }}>
             小红书内容创作助手
           </h1>
-          <div style={{ fontSize: 12, color: '#64748b' }}>v0.2 · 多账号矩阵 + AI 生成 + 去 AI 味</div>
+          <div style={{ fontSize: 12, color: '#64748b' }}>v3 · 多账号矩阵 + AI 生成 + 去 AI 味</div>
         </div>
 
         <div style={{
@@ -124,6 +124,9 @@ function LoginForm({ from }: { from: string }) {
       <button type="submit" disabled={loginM.isPending} style={btnPrimary}>
         {loginM.isPending ? '登录中...' : '🔑 登录'}
       </button>
+      <div style={{ textAlign: 'right' }}>
+        <Link href="/forgot-password" style={{ fontSize: 12, color: '#64748b' }}>忘记密码?</Link>
+      </div>
     </form>
   );
 }

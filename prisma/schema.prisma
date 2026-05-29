@@ -69,6 +69,29 @@ model ApiToken {
   @@index([tokenHash, revoked])
 }
 
+/// 2026-05-29 hotfix X · 密码找回(管理员一次性重置链接)
+/// 设计:
+///   - 无邮件基建 → admin 在 /admin/users 生成一次性链接 · 微信/电话发给用户
+///   - tokenHash 存 SHA-256(明文 token) · 明文只在 adminIssueResetLink 返回一次
+///   - status='requested' = 用户自助申请了但 admin 还没发链接(tokenHash 为 null)
+///   - 一次性 + 30 分钟过期 · 用完置 used · admin 重发会 revoke 旧链接
+model PasswordResetToken {
+  id             String    @id @default(cuid())
+  userId         String
+  /// SHA-256 hex · null = 仅"用户已申请"还没发链接
+  tokenHash      String?   @unique
+  /// requested | active | used | revoked
+  status         String    @default("requested")
+  expiresAt      DateTime?
+  usedAt         DateTime?
+  /// 发链接的 admin 用户 ID(self-service 申请时为 null)
+  issuedByUserId String?
+  createdAt      DateTime  @default(now())
+
+  @@index([userId])
+  @@index([status])
+}
+
 model Account {
   id                   String               @id @default(cuid())
   name                 String

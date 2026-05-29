@@ -8,6 +8,7 @@ import {
   signSession, buildSetCookie, buildClearCookie,
   DEFAULT_TTL_SECONDS,
   generateApiToken, hashApiToken,
+  generateResetToken, RESET_TOKEN_TTL_SECONDS,
 } from '../../lib/auth';
 import {
   checkLogin, recordLoginFail, clearLoginFails, buildLoginKey,
@@ -203,6 +204,221 @@ export const authRouter = createTRPCRouter({
     }
     return { ok: true as const };
   }),
+
+  // ============================================================
+  // 2026-05-29 hotfix X · 密码找回 + 改密
+  //   无邮件基建 → 送达靠管理员中转:admin 在 /admin/users 生成一次性链接,
+  //   通过微信/电话发给用户 · 用户打开 /reset-password?token= 设新密码
+  // ============================================================
+
+  /**
+   * 自助申请重置 · 不直接发链接(无送达渠道)· 只在 admin 用户管理页排个"待重置"队
+   * 防枚举:对存在/不存在的用户名都返回同一 { ok }
+   */
+  requestPasswordReset: publicProcedure
+    .input(z.object({ username: z.string().min(1).max(40) }))
+    .mutation(async ({ ctx, input }) => {
+      const ip =
+        ctx.req?.headers.get('x-forwarded-for')?.split(',')[0].trim() ??
+        ctx.req?.headers.get('x-real-ip') ??
+        'unknown';
+      const rlKey = buildLoginKey(ip, '__pwreset_req__');
+      const pre = checkLogin(rlKey);
+      if (!pre.ok) {
+        throw new TRPCError({
+          code: 'TOO_MANY_REQUESTS',
+          message: `操作过于频繁 · 请 ${Math.ceil((pre.retryAfterSec ?? 0) / 60)} 分钟后再试`,
+        });
+      }
+      recordLoginFail(rlKey); // 计这次申请(防刷 · 5 次/15 分钟/IP)
+
+      const user = await ctx.prisma.user.findUnique({
+        where: { username: input.username },
+        select: { id: true },
+      });
+      if (user) {
+        // 去重:24h 内已有 requested/active 申请就不重复建
+        const existing = await ctx.prisma.passwordResetToken.findFirst({
+          where: {
+            userId: user.id,
+            status: { in: ['requested', 'active'] },
+            createdAt: { gt: new Date(Date.now() - 24 * 3600_000) },
+          },
+          select: { id: true },
+        });
+        if (!existing) {
+          await ctx.prisma.passwordResetToken.create({
+            data: { userId: user.id, status: 'requested' },
+          });
+        }
+      }
+      // 永远返回成功 · 不泄露用户名是否存在
+      return { ok: true as const };
+    }),
+
+  /**
+   * 消费一次性重置链接 · 设新密码(不自动登录 · 前端跳 /login)
+   */
+  resetPassword: publicProcedure
+    .input(z.object({
+      token: z.string().min(10),
+      newPassword: z.string().min(6).max(64),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const ip =
+        ctx.req?.headers.get('x-forwarded-for')?.split(',')[0].trim() ??
+        ctx.req?.headers.get('x-real-ip') ??
+        'unknown';
+      const rlKey = buildLoginKey(ip, '__pwreset_consume__');
+      const pre = checkLogin(rlKey);
+      if (!pre.ok) {
+        throw new TRPCError({
+          code: 'TOO_MANY_REQUESTS',
+          message: `操作过于频繁 · 请 ${Math.ceil((pre.retryAfterSec ?? 0) / 60)} 分钟后再试`,
+        });
+      }
+
+      const tokenHash = hashApiToken(input.token);
+      const row = await ctx.prisma.passwordResetToken.findUnique({
+        where: { tokenHash },
+        select: { id: true, userId: true, status: true, expiresAt: true, usedAt: true },
+      });
+      if (
+        !row ||
+        row.status !== 'active' ||
+        row.usedAt ||
+        !row.expiresAt ||
+        row.expiresAt <= new Date()
+      ) {
+        recordLoginFail(rlKey); // 失败才计数(防撞 token)
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: '链接无效或已过期 · 请向管理员重新索取重置链接',
+        });
+      }
+
+      const passwordHash = await hashPassword(input.newPassword);
+      const user = await ctx.prisma.user.findUnique({
+        where: { id: row.userId },
+        select: { username: true },
+      });
+      await ctx.prisma.$transaction([
+        ctx.prisma.user.update({
+          where: { id: row.userId },
+          data: { passwordHash },
+        }),
+        ctx.prisma.passwordResetToken.update({
+          where: { id: row.id },
+          data: { status: 'used', usedAt: new Date() },
+        }),
+      ]);
+      // 清掉该用户登录失败锁(若之前撞锁了)
+      if (user) clearLoginFails(buildLoginKey(ip, user.username));
+      return { ok: true as const, username: user?.username ?? null };
+    }),
+
+  /**
+   * 登录态自助改密码
+   */
+  changePassword: protectedProcedure
+    .input(z.object({
+      currentPassword: z.string().min(1),
+      newPassword: z.string().min(6).max(64),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const user = await ctx.prisma.user.findUnique({
+        where: { id: ctx.userId },
+        select: { passwordHash: true },
+      });
+      if (!user) throw new TRPCError({ code: 'NOT_FOUND', message: '用户不存在' });
+      const ok = await verifyPassword(input.currentPassword, user.passwordHash);
+      if (!ok) {
+        throw new TRPCError({ code: 'UNAUTHORIZED', message: '当前密码不正确' });
+      }
+      const passwordHash = await hashPassword(input.newPassword);
+      await ctx.prisma.user.update({
+        where: { id: ctx.userId },
+        data: { passwordHash },
+      });
+      return { ok: true as const };
+    }),
+
+  // ============================================================
+  // 2026-05-29 hotfix X · admin 用户管理 + 生成重置链接
+  // ============================================================
+
+  /** admin · 列全部用户(含账号数 + 待重置 badge) */
+  adminListUsers: isAdminProcedure.query(async ({ ctx }) => {
+    const users = await ctx.prisma.user.findMany({
+      orderBy: { createdAt: 'asc' },
+      select: {
+        id: true,
+        username: true,
+        displayName: true,
+        createdAt: true,
+        _count: { select: { accounts: true } },
+      },
+    });
+    // 待重置申请(status=requested)· 取每个用户最近一条
+    const pending = await ctx.prisma.passwordResetToken.findMany({
+      where: { status: 'requested' },
+      select: { userId: true, createdAt: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    const pendingMap = new Map<string, Date>();
+    for (const p of pending) {
+      if (!pendingMap.has(p.userId)) pendingMap.set(p.userId, p.createdAt);
+    }
+    const adminUsernames = (process.env.ADMIN_USERNAMES ?? '')
+      .split(',').map((s) => s.trim()).filter(Boolean);
+    return users.map((u) => ({
+      id: u.id,
+      username: u.username,
+      displayName: u.displayName,
+      createdAt: u.createdAt,
+      accountCount: u._count.accounts,
+      isAdmin: adminUsernames.includes(u.username),
+      pendingResetAt: pendingMap.get(u.id) ?? null,
+    }));
+  }),
+
+  /**
+   * admin · 给指定用户生成一次性重置链接
+   * ⚠️ 明文 token 只在返回值出现一次 · 前端用 window.location.origin 拼成 /reset-password?token=
+   */
+  adminIssueResetLink: isAdminProcedure
+    .input(z.object({ userId: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const user = await ctx.prisma.user.findUnique({
+        where: { id: input.userId },
+        select: { id: true, username: true },
+      });
+      if (!user) throw new TRPCError({ code: 'NOT_FOUND', message: '用户不存在' });
+
+      // 撤销该用户之前的 requested/active(一人一有效链接)
+      await ctx.prisma.passwordResetToken.updateMany({
+        where: { userId: user.id, status: { in: ['requested', 'active'] } },
+        data: { status: 'revoked' },
+      });
+
+      const token = generateResetToken();
+      const tokenHash = hashApiToken(token);
+      const expiresAt = new Date(Date.now() + RESET_TOKEN_TTL_SECONDS * 1000);
+      await ctx.prisma.passwordResetToken.create({
+        data: {
+          userId: user.id,
+          tokenHash,
+          status: 'active',
+          expiresAt,
+          issuedByUserId: ctx.userId,
+        },
+      });
+      return {
+        token,           // ⚠️ 明文 · 仅此一次
+        username: user.username,
+        expiresAt,
+      };
+    }),
 
   // ============================================================
   // 2026-05-23 v11 P2 · API Token CRUD(浏览器扩展用)

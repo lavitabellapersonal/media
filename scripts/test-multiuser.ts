@@ -610,8 +610,104 @@ async function main() {
     assertEq(resp.status, 200, `/login 应 200, 实际 ${resp.status}`);
   });
 
+  await test('/forgot-password 公开可访问(免登录)', async () => {
+    const anon = new UserClient('anon');
+    const resp = await anon.raw('/forgot-password', { method: 'GET' });
+    assertEq(resp.status, 200, `/forgot-password 应 200, 实际 ${resp.status}`);
+  });
+
   // ============================================================
-  category('9. 登出');
+  category('9. 密码找回 + 改密 (hotfix X)');
+  // ============================================================
+
+  if (isolationUsername && isolationPassword && secondUser) {
+    let currentIsoPassword = isolationPassword;
+    let isoUserId = '';
+
+    await test('requestPasswordReset 对存在用户名返回 ok', async () => {
+      const anon = new UserClient('anon-forgot');
+      const r = trpcData(await anon.trpcMutation('auth.requestPasswordReset', { username: isolationUsername })) as { ok?: boolean } | null;
+      assert(r?.ok === true, `应返回 ok:true, 实际 ${JSON.stringify(r)}`);
+    });
+
+    await test('requestPasswordReset 对不存在用户名也返回 ok(防枚举)', async () => {
+      const anon = new UserClient('anon-forgot2');
+      const resp = await anon.trpcMutation('auth.requestPasswordReset', { username: `no_such_user_${Math.random().toString(36).slice(2, 8)}` });
+      const err = trpcErrorMsg(resp);
+      assert(!err, `不存在用户名不应报错(防枚举), 实际 err: ${err}`);
+      const r = trpcData(resp) as { ok?: boolean } | null;
+      assert(r?.ok === true, `应返回 ok:true, 实际 ${JSON.stringify(r)}`);
+    });
+
+    await test('非 admin 调 auth.adminListUsers 应 FORBIDDEN', async () => {
+      const resp = await secondUser!.trpcQuery('auth.adminListUsers');
+      const err = trpcErrorMsg(resp);
+      assert(err, '应返回 error');
+      assert(err.includes('FORBIDDEN') || err.includes('UNAUTHORIZED'), `期望 FORBIDDEN, 实际: ${err}`);
+    });
+
+    await test('非 admin 调 auth.adminIssueResetLink 应 FORBIDDEN', async () => {
+      const resp = await secondUser!.trpcMutation('auth.adminIssueResetLink', { userId: 'whatever' });
+      const err = trpcErrorMsg(resp);
+      assert(err, '应返回 error');
+      assert(err.includes('FORBIDDEN') || err.includes('UNAUTHORIZED'), `期望 FORBIDDEN, 实际: ${err}`);
+    });
+
+    await test('admin auth.adminListUsers 含 isolation 用户 + 待重置标记', async () => {
+      const users = trpcData(await admin.trpcQuery('auth.adminListUsers')) as Array<{ id: string; username: string; pendingResetAt: string | null; accountCount: number }>;
+      assert(Array.isArray(users), 'adminListUsers 应返回数组');
+      const iso = users.find(u => u.username === isolationUsername);
+      assert(iso, `应包含 isolation 用户 ${isolationUsername}`);
+      isoUserId = iso!.id;
+      assert(iso!.pendingResetAt, `isolation 用户应有 pendingResetAt(来自前面 requestPasswordReset)`);
+    });
+
+    await test('admin 生成重置链接 → resetPassword 设新密码 → 旧失败/新成功 → token 一次性', async () => {
+      assert(isoUserId, '需要先拿到 isoUserId');
+      const issued = trpcData(await admin.trpcMutation('auth.adminIssueResetLink', { userId: isoUserId })) as { token: string };
+      assert(issued?.token?.startsWith('xhs_reset_'), `token 应以 xhs_reset_ 前缀, 实际 ${issued?.token?.slice(0, 12)}...`);
+
+      const newPw = `Reset_${Math.random().toString(36).slice(2, 8)}_${Date.now()}`;
+      const anon = new UserClient('anon-reset');
+      const r1 = trpcData(await anon.trpcMutation('auth.resetPassword', { token: issued.token, newPassword: newPw })) as { ok?: boolean } | null;
+      assert(r1?.ok === true, `resetPassword 应成功, 实际 ${JSON.stringify(r1)}`);
+
+      // token 一次性:再用同 token 应失败
+      const reuse = await anon.trpcMutation('auth.resetPassword', { token: issued.token, newPassword: `${newPw}x` });
+      assert(trpcErrorMsg(reuse), 'token 重用应失败(已 used)');
+
+      // 旧密码登录失败
+      const cOld = new UserClient('iso-old');
+      const oldResp = await cOld.trpcMutation('auth.login', { username: isolationUsername, password: currentIsoPassword });
+      assert(trpcErrorMsg(oldResp), '旧密码应登录失败');
+
+      // 新密码登录成功(顺带清掉刚才的失败计数)
+      const cNew = new UserClient('iso-new');
+      const newResp = trpcData(await cNew.trpcMutation('auth.login', { username: isolationUsername, password: newPw }));
+      assert(newResp, '新密码应登录成功');
+      currentIsoPassword = newPw;
+    });
+
+    await test('changePassword 当前密码错→拒绝 / 正确→成功', async () => {
+      const c = new UserClient('iso-change');
+      const loginOk = trpcData(await c.trpcMutation('auth.login', { username: isolationUsername, password: currentIsoPassword }));
+      assert(loginOk, '应能用当前密码登录');
+
+      const badResp = await c.trpcMutation('auth.changePassword', { currentPassword: `wrong_${Date.now()}`, newPassword: `New_${Date.now()}` });
+      const badErr = trpcErrorMsg(badResp);
+      assert(badErr && (badErr.includes('UNAUTHORIZED') || badErr.includes('不正确')), `当前密码错应被拒, 实际: ${badErr}`);
+
+      const anotherPw = `Chg_${Math.random().toString(36).slice(2, 8)}_${Date.now()}`;
+      const okResp = trpcData(await c.trpcMutation('auth.changePassword', { currentPassword: currentIsoPassword, newPassword: anotherPw })) as { ok?: boolean } | null;
+      assert(okResp?.ok === true, `changePassword 应成功, 实际 ${JSON.stringify(okResp)}`);
+      currentIsoPassword = anotherPw;
+    });
+  } else {
+    skip('密码找回 + 改密测试', 'isolation 用户未创建');
+  }
+
+  // ============================================================
+  category('10. 登出');
   // ============================================================
 
   await test('admin 登出 + auth.me 返回 null', async () => {
