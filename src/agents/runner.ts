@@ -91,6 +91,8 @@ export async function runAgent(opts: RunAgentOptions): Promise<{
   // 给 stopWhen 用：检测到 askUserToConfirm 调用就停
   let pauseTriggered = false;
   let pauseQuestionFromTool: unknown = undefined;
+  // 2026-05-29 rev1 · token/time 超限改 graceful(不 throw 丢工作):置 flag → stopWhen 收尾 → 保留已生成内容
+  let limitHit = false;
 
   try {
     const result = streamText({
@@ -114,6 +116,8 @@ export async function runAgent(opts: RunAgentOptions): Promise<{
           }
           return false;
         },
+        // 2026-05-29 rev1 · token/time 超限 graceful 停(onStepFinish 置 limitHit 而非 throw)
+        () => limitHit,
       ],
       // 2026-05-28 hotfix S · 捕获 GigaCoder 503 / usage_limit / timeout 等(AI SDK 5.x 默认 onError 是 just-log)
       // 没这个回调,失败的 streamText 会 silently return 空 text → 走 fallback 误以为是用户表达不清
@@ -170,11 +174,9 @@ export async function runAgent(opts: RunAgentOptions): Promise<{
 
         if (usage?.totalTokens) totalTokens += usage.totalTokens;
 
-        if (totalTokens > config.maxTokens) {
-          throw new Error(`token limit exceeded: ${totalTokens} > ${config.maxTokens}`);
-        }
-        if (Date.now() - t0 > config.maxMs) {
-          throw new Error(`time limit exceeded: ${Date.now() - t0}ms > ${config.maxMs}ms`);
+        // 2026-05-29 rev1 · 超限改 graceful:置 flag(stopWhen 下一轮收尾),不 throw → 已生成的 brief/正文/图卡 全部保留
+        if (totalTokens > config.maxTokens || Date.now() - t0 > config.maxMs) {
+          limitHit = true;
         }
       },
     });
@@ -214,6 +216,22 @@ export async function runAgent(opts: RunAgentOptions): Promise<{
         ms: 0,
       });
       onProgress?.({ type: 'thought', text: finalText });
+    }
+
+    // 2026-05-29 rev1 · graceful 超限:limitHit 停且未暂停时,确保用户看到「回复继续」引导(不丢已生成内容)
+    // !includes('继续') 避免跟上面 maxsteps_truncate fallback 文案重复
+    if (limitHit && !pauseTriggered && !finalText.includes('继续')) {
+      const limitNote =
+        '⏸️ 已达本轮处理上限（已生成的内容都保留在右侧预览）。回复「继续」我接着往下做。';
+      await persistStep(ctx, {
+        index: stepIndex++,
+        type: 'assistant_text',
+        output: { text: limitNote, isLimitNote: true },
+        tokens: 0,
+        ms: 0,
+      });
+      onProgress?.({ type: 'thought', text: limitNote });
+      finalText = finalText ? `${finalText}\n\n${limitNote}` : limitNote;
     }
 
     if (pauseTriggered) {

@@ -518,64 +518,9 @@ ${verticalPromptBlock}
           finalQuality = null;
         }
 
-        let qualityRewriteCount = 0;
-        if (finalQuality && finalQuality.total < 60) {
-          // 重写 1 轮 · 把 topIssues + topSuggestions 作为 hint 加到 prompt
-          qualityRewriteCount = 1;
-          try {
-            const rewriteHint =
-              `[v11 重写提示] 上一轮 9 维度评分 ${finalQuality.total}/100(F 级)· ` +
-              `主要问题:${finalQuality.topIssues.join('; ')}\n` +
-              `建议:${finalQuality.topSuggestions.join('; ')}\n` +
-              `重写时**针对性修复**上述问题 · 不要换主题 · 还是「${topic}」`;
-            // eslint-disable-next-line no-console
-            console.log(
-              `[generatePost rewrite] post=${updated.id} · 首轮 ${finalQuality.total} < 60 · 触发重写`,
-            );
-            const retryResult = await generateFromTopic(
-              richTopic + '\n\n' + rewriteHint,
-              theme,
-              cardCount,
-              (skeletonV01 as V01Skeleton | undefined) ?? undefined,
-              recentOpenings,
-              humanSamplesBlock || undefined,
-              historyPromptBlock || undefined,
-              verticalPromptBlock || undefined,
-            );
-            await ctx.prisma.post.update({
-              where: { id: postId },
-              data: {
-                title: retryResult.title,
-                body: retryResult.body,
-                tags: retryResult.tags,
-                cards: retryResult.cards as unknown as Prisma.InputJsonValue,
-                skeleton: toPrismaSkeleton(
-                  (retryResult.skeleton as string | undefined) ?? skeletonV01,
-                ),
-                selfCheck: retryResult.selfCheck
-                  ? (retryResult.selfCheck as unknown as Prisma.InputJsonValue)
-                  : Prisma.JsonNull,
-                critic: retryResult.critic
-                  ? (retryResult.critic as unknown as Prisma.InputJsonValue)
-                  : Prisma.JsonNull,
-              },
-            });
-            // 第 2 轮评分
-            finalQuality = await runQualityScore({
-              prisma: ctx.prisma,
-              accountId: ctx.accountId,
-              postId: updated.id,
-            });
-            // eslint-disable-next-line no-console
-            console.log(
-              `[generatePost rewrite] post=${updated.id} · 重写后 ${finalQuality.total}` +
-                (finalQuality.total < 60 ? ' · 仍 < 60 · 标 needsUserReview' : ' · 通过'),
-            );
-          } catch (err) {
-            // eslint-disable-next-line no-console
-            console.error('[generatePost] 重写或第 2 轮评分失败:', err);
-          }
-        }
+        // 2026-05-29 rev1 激进降本:去掉「<60 全文重写」第二轮(最贵的一刀 · 又一个完整 generateFromTopic 最多 6 次 LLM + 1 次 quality)
+        // generateFromTopic 内部 critic 已把控质量(maxRewrites + passingScore) · <60 分由 agent 看到 recommendation 后决定是否重出 · markPublished 60 硬门兜底
+        const qualityRewriteCount = 0;
 
         // 最终查一次 db(可能已被重写更新)
         const finalPost = await ctx.prisma.post.findUnique({
@@ -604,7 +549,7 @@ ${verticalPromptBlock}
                 needsUserReview: finalQuality.total < 60,
                 recommendation:
                   finalQuality.total < 60
-                    ? `🚫 总分 ${finalQuality.total}/100 (F 级) · 重写 ${qualityRewriteCount} 轮后仍 < 60 · markPublished 会被阻断 · 建议先 critic-diagnose 或调整 brief`
+                    ? `🚫 总分 ${finalQuality.total}/100 (F 级) · markPublished 会被阻断 · 建议先 critic-diagnose 或调整 brief 后重出 generatePost`
                     : finalQuality.total < 70
                       ? `⚠️ 总分 ${finalQuality.total}/100 (C 级) · 黄牌警告 · 跟用户讲清「${finalQuality.topIssues[0] ?? '主要扣分点'}」后再决定`
                       : finalQuality.total < 85

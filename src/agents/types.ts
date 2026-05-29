@@ -26,7 +26,7 @@ export interface AgentCtx {
 /// LLM 模型选择
 export interface ModelConfig {
   model: string;              // 'gpt-5.5'
-  maxSteps: number;           // 默认 8
+  maxSteps: number;           // 默认 18(rev1:8→18 · video 路径 9+ 必停点不再半路截断;停顿点天然 break 不会真跑满)
   maxTokens: number;          // 默认 30000
   maxMs: number;              // 默认 180000
   maxCostUsd: number;         // 默认 0.5
@@ -34,7 +34,7 @@ export interface ModelConfig {
 
 export const DEFAULT_MODEL_CONFIG: ModelConfig = {
   model: process.env.AGENT_LLM_MODEL || 'gpt-5.5',
-  maxSteps: Number(process.env.AGENT_MAX_STEPS || 8),
+  maxSteps: Number(process.env.AGENT_MAX_STEPS || 18),
   maxTokens: Number(process.env.AGENT_MAX_TOKENS || 30000),
   maxMs: Number(process.env.AGENT_MAX_MS || 180000),
   maxCostUsd: Number(process.env.AGENT_MAX_COST_USD || 0.5),

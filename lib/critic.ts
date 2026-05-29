@@ -265,11 +265,9 @@ async function scoreLLM(
 ): Promise<LLMPartial> {
   const payload = `【标题】${note.title}\n【正文】\n${note.body}\n【标签】${note.tags.join(' ')}`;
 
-  // A 方案：连跑 2 次取最低分（更严）
-  const [r1, r2] = await Promise.all([
-    callLLM(CRITIC_LLM_PROMPT, payload),
-    callLLM(CRITIC_LLM_PROMPT, payload),
-  ]);
+  // 2026-05-29 rev1 激进降本:从「跑 2 次取最低」降到 1 次(critic LLM 调用减半)
+  // 质量门槛略降,但有违禁词 block 兜底 + generateFromTopic 内部 maxRewrites + markPublished 60 硬门
+  const r1 = await callLLM(CRITIC_LLM_PROMPT, payload);
 
   const parse = (text: string): LLMPartial => {
     let s = text.trim();
@@ -286,16 +284,14 @@ async function scoreLLM(
     };
   };
 
-  let p1: LLMPartial, p2: LLMPartial;
+  let p1: LLMPartial;
   try { p1 = parse(r1); } catch { p1 = { emotion: 5, hook: 5, structure: 5, suggestions: [] }; }
-  try { p2 = parse(r2); } catch { p2 = { emotion: 5, hook: 5, structure: 5, suggestions: [] }; }
 
-  // 取最低分（严）
   return {
-    emotion: Math.min(p1.emotion, p2.emotion),
-    hook: Math.min(p1.hook, p2.hook),
-    structure: Math.min(p1.structure, p2.structure),
-    suggestions: Array.from(new Set([...p1.suggestions, ...p2.suggestions])).slice(0, 3),
+    emotion: p1.emotion,
+    hook: p1.hook,
+    structure: p1.structure,
+    suggestions: p1.suggestions,
   };
 }
 
@@ -328,7 +324,7 @@ export async function criticReview(
   const interaction = scoreInteraction(note.body);
   const diversity = scoreDiversity(note.body, note.recentBodies ?? []);
 
-  // LLM 主观分（跑 2 次取最低）
+  // LLM 主观分（2026-05-29 rev1 降本:跑 1 次）
   const llm = await scoreLLM(note, callLLM);
 
   const scores: CriticScores = {
