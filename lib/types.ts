@@ -193,6 +193,9 @@ export interface ComparisonCardData {
   beforeText: string;
   afterLabel: string;
   afterText: string;
+  // 2026-05-29 rev1 · before/after 栏副标题(替代 11 主题硬编码的"AI味/真人感")· 可选,无则空
+  beforeNote?: string;
+  afterNote?: string;
   fontSizes?: FontSizeOverrides;
 }
 

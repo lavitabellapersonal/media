@@ -9,8 +9,8 @@ const c = THEME_COLORS['newspaper-ed'];
 
 export default function ComparisonCard({ data }: { data: ComparisonCardData }) {
   const brand = useBrand();
-  const beforeText = clampText(data.beforeText || '', 150);
-  const afterText = clampText(data.afterText || '', 150);
+  const beforeText = clampText(data.beforeText || '', 80);
+  const afterText = clampText(data.afterText || '', 80);
   return (
     <div style={{
       width: 1080, height: 1440, position: 'relative', overflow: 'hidden',
@@ -51,7 +51,7 @@ export default function ComparisonCard({ data }: { data: ComparisonCardData }) {
           <span style={{ fontSize: 30, fontWeight: 800, color: c.muted,
             fontFamily: '"Noto Serif SC", Georgia, serif',
           }}>
-            AI 味
+            {data.beforeNote ?? ''}
           </span>
         </div>
         <div style={{
@@ -87,7 +87,7 @@ export default function ComparisonCard({ data }: { data: ComparisonCardData }) {
           <span style={{ fontSize: 30, fontWeight: 800, color: c.ink,
             fontFamily: '"Noto Serif SC", Georgia, serif',
           }}>
-            真人感
+            {data.afterNote ?? ''}
           </span>
         </div>
         <div style={{

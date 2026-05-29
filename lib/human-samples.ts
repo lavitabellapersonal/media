@@ -67,6 +67,14 @@ export async function pickSamplesForPrompt(opts: {
     pool = [...pool, ...fallback];
   }
 
+  // 2026-05-29 rev1 · 从 top 10 高 CES 池 Fisher-Yates 洗牌再挑 ·
+  // 解决「每次注入同 2 篇 → 学节奏退化成学这两篇」(反同质化) · 无需 session.meta 状态追踪
+  // 池都是 manualVerified + CES top 10,随机取 2 个质量都不差,且每次轮换不同
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+
   // 3. 多样化挑选 · 尽量混 skeleton + 混 openingStyle
   const picked: HumanSampleLite[] = [];
   const usedSkeletons = new Set<string>();

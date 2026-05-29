@@ -9,8 +9,8 @@ const c = THEME_COLORS['sticky-memo'];
 
 export default function ComparisonCard({ data }: { data: ComparisonCardData }) {
   const brand = useBrand();
-  const beforeText = clampText(data.beforeText || '', 150);
-  const afterText = clampText(data.afterText || '', 150);
+  const beforeText = clampText(data.beforeText || '', 80);
+  const afterText = clampText(data.afterText || '', 80);
 
   return (
     <div style={{

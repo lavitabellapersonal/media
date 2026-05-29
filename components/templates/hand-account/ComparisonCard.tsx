@@ -10,8 +10,8 @@ const c = THEME_COLORS['hand-account'];
 
 export default function ComparisonCard({ data }: { data: ComparisonCardData }) {
   const brand = useBrand();
-  const beforeText = clampText(data.beforeText || '', 150);
-  const afterText = clampText(data.afterText || '', 150);
+  const beforeText = clampText(data.beforeText || '', 80);
+  const afterText = clampText(data.afterText || '', 80);
   return (
     <div style={{
       width: 1080, height: 1440, position: 'relative', overflow: 'hidden',
@@ -42,7 +42,7 @@ export default function ComparisonCard({ data }: { data: ComparisonCardData }) {
           }}>
             {data.beforeLabel || 'BEFORE'}
           </span>
-          <span style={{ fontSize: 38, fontWeight: 800, color: '#888' }}>AI 味</span>
+          <span style={{ fontSize: 38, fontWeight: 800, color: '#888' }}>{data.beforeNote ?? ''}</span>
         </div>
         <div style={{
           background: '#FAFAFA', borderLeft: `6px solid ${c.orange}`,
@@ -66,7 +66,7 @@ export default function ComparisonCard({ data }: { data: ComparisonCardData }) {
           }}>
             {data.afterLabel || 'AFTER'}
           </span>
-          <span style={{ fontSize: 38, fontWeight: 800, color: c.orange }}>真人感</span>
+          <span style={{ fontSize: 38, fontWeight: 800, color: c.orange }}>{data.afterNote ?? ''}</span>
         </div>
         <div style={{
           background: '#FAFAFA', borderLeft: `6px solid ${c.orange}`,

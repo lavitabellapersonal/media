@@ -144,7 +144,7 @@ function buildCardSchemaBase(accountName?: string, accountSlogan?: string): stri
 
 ### comparison（对比卡）
 { "title": "场景标题", "sceneName": "场景类型", "beforeLabel": "BEFORE", "beforeText": "...", "afterLabel": "AFTER", "afterText": "..." }
-- title ≤ 12 字；beforeText/afterText 各 ≤ 120 字
+- title ≤ 12 字；beforeText/afterText 各 ≤ 80 字
 
 ### cta（引导卡 - 最后 1 张）
 { "title": "引导标题", "subtitle": "副标题", "steps": [{ "emoji": "👆", "title": "步骤标题", "desc": "描述" }], "nextPreview": "下期预告" }

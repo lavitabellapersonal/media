@@ -9,8 +9,8 @@ const c = THEME_COLORS['ink-wash'];
 
 export default function ComparisonCard({ data }: { data: ComparisonCardData }) {
   const brand = useBrand();
-  const beforeText = clampText(data.beforeText || '', 150);
-  const afterText = clampText(data.afterText || '', 150);
+  const beforeText = clampText(data.beforeText || '', 80);
+  const afterText = clampText(data.afterText || '', 80);
 
   return (
     <div style={{
@@ -50,7 +50,7 @@ export default function ComparisonCard({ data }: { data: ComparisonCardData }) {
             {data.beforeLabel || 'BEFORE'}
           </span>
           <span style={{ fontSize: 34, fontWeight: 800, color: c.ink }}>
-            AI 味
+            {data.beforeNote ?? ''}
           </span>
         </div>
         <div style={{
@@ -78,7 +78,7 @@ export default function ComparisonCard({ data }: { data: ComparisonCardData }) {
             {data.afterLabel || 'AFTER'}
           </span>
           <span style={{ fontSize: 34, fontWeight: 800, color: c.ink }}>
-            真人感
+            {data.afterNote ?? ''}
           </span>
         </div>
         <div style={{

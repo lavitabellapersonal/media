@@ -9,8 +9,8 @@ const c = THEME_COLORS['polaroid-col'];
 
 export default function ComparisonCard({ data }: { data: ComparisonCardData }) {
   const brand = useBrand();
-  const beforeText = clampText(data.beforeText || '', 150);
-  const afterText = clampText(data.afterText || '', 150);
+  const beforeText = clampText(data.beforeText || '', 80);
+  const afterText = clampText(data.afterText || '', 80);
 
   return (
     <div style={{
@@ -87,7 +87,7 @@ export default function ComparisonCard({ data }: { data: ComparisonCardData }) {
           fontFamily: 'Georgia, "Noto Serif SC", serif',
           fontSize: 22, color: c.caption, fontStyle: 'italic',
         }}>
-          AI 味
+          {data.beforeNote ?? ''}
         </div>
       </div>
 
@@ -134,7 +134,7 @@ export default function ComparisonCard({ data }: { data: ComparisonCardData }) {
           fontFamily: 'Georgia, "Noto Serif SC", serif',
           fontSize: 22, color: c.caption, fontStyle: 'italic',
         }}>
-          真人感
+          {data.afterNote ?? ''}
         </div>
       </div>
 
