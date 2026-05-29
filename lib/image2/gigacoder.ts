@@ -59,7 +59,7 @@ export async function generateImage2(opts: Image2GenOpts): Promise<Image2GenResu
     model: MODEL,
     prompt: opts.prompt.trim(),
     n: 1,
-    size: opts.size ?? '1024x1024',
+    size: opts.size ?? '1024x1536', // 2026-05-29 rev2.5 · 默认竖图(2:3 贴近小红书 3:4)而非方图
   };
 
   const t0 = Date.now();

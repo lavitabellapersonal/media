@@ -332,7 +332,13 @@ ${
             imagePrompt: fr.imagePrompt
               ? String(fr.imagePrompt).slice(0, 400)
               : undefined,
-            caption: fr.caption ? String(fr.caption).slice(0, 60) : undefined,
+            // 2026-05-29 rev2.4 · caption 缺省回退 narration 前 30 字做字幕
+            // (小红书大量静音刷屏场景 · 配音"念了但屏幕不显示"信息归零 · 字幕兜底)
+            caption: fr.caption
+              ? String(fr.caption).slice(0, 60)
+              : fr.narration
+                ? String(fr.narration).slice(0, 30)
+                : undefined,
             narration: fr.narration
               ? String(fr.narration).slice(0, 300)
               : undefined,

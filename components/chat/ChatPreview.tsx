@@ -5,6 +5,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { trpc } from '@/lib/trpc';
+import { toast } from '@/lib/toast';
 import { CardCarousel } from '@/components/CardCarousel';
 import type { CardData, ThemeId } from '@/lib/types';
 import { THEME_LABELS, THEME_ORDER } from '@/lib/templates';
@@ -1209,9 +1210,9 @@ function PublishActions({ postId, contentForm }: { postId: string; contentForm: 
       if (r.clipboard.ok) msgs.push(`✓ 标题已复制(${r.clipboard.bytesWritten} 字节)`);
       if (r.errorMessages.length > 0) msgs.push(`⚠️ ${r.errorMessages.length} 处警告(见 console)`);
       console.log('[stagePublish]', r);
-      alert(msgs.join('\n') + '\n\n下一步: 拖图 + 粘贴标题 + 用下面按钮复制正文/标签');
+      toast(msgs.join('\n') + '\n\n下一步: 拖图 + 粘贴标题 + 用下面按钮复制正文/标签', 'info');
     },
-    onError: (err) => alert('一键直达失败: ' + err.message),
+    onError: (err) => toast('一键直达失败: ' + err.message, 'error'),
   });
   const copyTitleM = trpc.publish.copyTitleToClipboard.useMutation();
   const copyBodyM = trpc.publish.copyBodyToClipboard.useMutation();
@@ -1249,7 +1250,7 @@ function PublishActions({ postId, contentForm }: { postId: string; contentForm: 
     try {
       const r = await prepareMut.mutateAsync({ postId });
       window.localStorage.setItem('xhs-pending-publish-post-id', postId);
-      alert(
+      toast(
         `📋 发布材料已准备好(post ${postId} · ${r.contentForm})\n\n` +
           `✅ Finder 已为你打开打包目录(里面有 cover.png / 视频 / 图片 / publish.md)\n\n` +
           `接下来 3 步:\n` +
@@ -1257,10 +1258,11 @@ function PublishActions({ postId, contentForm }: { postId: string; contentForm: 
           `2. 弹窗里点「📋 准备发布材料 + 跳转小红书」\n` +
           `3. 跳转后右下角会出现「多步向导」panel · 按指引拖文件 / ⌘V 粘贴 / 选 AIGC\n\n` +
           `💡 这是「极简助手」模式 · 扩展不点小红书 DOM,只做剪贴板预备 + 路径引导`,
+        'info',
       );
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      alert(`❌ 准备发布材料失败:${msg}`);
+      toast(`❌ 准备发布材料失败:${msg}`, 'error');
     }
   };
 
@@ -1335,7 +1337,7 @@ function PublishActions({ postId, contentForm }: { postId: string; contentForm: 
               { postId },
               {
                 onSuccess: () => flash('title'),
-                onError: (e) => alert('复制标题失败: ' + e.message),
+                onError: (e) => toast('复制标题失败: ' + e.message, 'error'),
               },
             )
           }
@@ -1350,7 +1352,7 @@ function PublishActions({ postId, contentForm }: { postId: string; contentForm: 
               { postId },
               {
                 onSuccess: () => flash('body'),
-                onError: (e) => alert('复制正文失败: ' + e.message),
+                onError: (e) => toast('复制正文失败: ' + e.message, 'error'),
               },
             )
           }
@@ -1365,7 +1367,7 @@ function PublishActions({ postId, contentForm }: { postId: string; contentForm: 
               { postId },
               {
                 onSuccess: () => flash('tags'),
-                onError: (e) => alert('复制标签失败: ' + e.message),
+                onError: (e) => toast('复制标签失败: ' + e.message, 'error'),
               },
             )
           }
@@ -1465,11 +1467,11 @@ function PackageActions({ postId, contentForm }: { postId: string; contentForm: 
       console.log(`[publish] zip downloaded: ${filename} (${(size / 1024).toFixed(1)} KB)`);
     },
     onError: (err) => {
-      alert('打包失败: ' + err.message);
+      toast('打包失败: ' + err.message, 'error');
     },
   });
   const revealM = trpc.publish.revealInFinder.useMutation({
-    onError: (err) => alert('打开 Finder 失败: ' + err.message),
+    onError: (err) => toast('打开 Finder 失败: ' + err.message, 'error'),
   });
 
   return (

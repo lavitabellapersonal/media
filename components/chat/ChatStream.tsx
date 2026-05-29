@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { trpc } from '@/lib/trpc';
+import { toast } from '@/lib/toast';
 import { XhsTrendsMiniPanel } from './XhsTrendsMiniPanel';
 
 // v3: AgentStep 替代 v2 ChatMessage。type 是 string,常见值:
@@ -150,7 +151,7 @@ export function ChatStream({
     },
     onError: (err) => {
       // 加错误反馈 · 之前 onError 缺失,失败时用户什么都看不见
-      alert('发送失败: ' + err.message);
+      toast('发送失败: ' + err.message, 'error');
     },
   });
 

@@ -229,7 +229,7 @@ server 端会**自动包裹** photoreal prefix + suffix(英文风格 token),你�
       inputSchema: z.object({
         postId: z.string(),
         sceneId: z.string().describe('要生成的 scene 的 id,如 "scene-1"'),
-        size: z.enum(SIZE_VALUES).default('1024x1024'),
+        size: z.enum(SIZE_VALUES).default('1024x1536'), // 2026-05-29 rev2.5 · 默认竖图贴近小红书
       }),
       execute: async ({ postId, sceneId, size }) => {
         const post = await ctx.prisma.post.findFirst({
@@ -321,7 +321,7 @@ server 端会**自动包裹** photoreal prefix + suffix(英文风格 token),你�
           .max(600)
           .optional()
           .describe('新的中文 prompt(不传则用原 prompt 重生)'),
-        size: z.enum(SIZE_VALUES).default('1024x1024'),
+        size: z.enum(SIZE_VALUES).default('1024x1536'), // 2026-05-29 rev2.5 · 默认竖图贴近小红书
       }),
       execute: async ({ postId, sceneId, newPromptZh, size }) => {
         const post = await ctx.prisma.post.findFirst({
