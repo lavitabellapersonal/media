@@ -6,9 +6,10 @@ import { criticReview } from './critic';
 import { CriticResult } from './types';
 import { computeCES } from './metrics';
 
-export const MODEL = 'gpt-5.4';
-// critic 模型：当前网关只真正支持 gpt-5.4，等后续网关上更严模型时改这里即可
-export const MODEL_CRITIC = process.env.CRITIC_MODEL || 'gpt-5.4';
+// 2026-05-29 rev2.1 · 正文/critic 统一到设计基准 gpt-5.5(curl 实测 /responses 端点 200 工作)
+// 对齐 runner 的 AGENT_LLM_MODEL · gpt-5.4 已弃用(单次 122s),5.5 快(~3-9s)同时也是提速
+export const MODEL = process.env.AGENT_LLM_MODEL || 'gpt-5.5';
+export const MODEL_CRITIC = process.env.CRITIC_MODEL || process.env.AGENT_LLM_MODEL || 'gpt-5.5';
 // 正式 API：https://www.gigacoder.org/api/responses（wire_api = responses）
 // 注意：用 XHS_API_BASE 而非 ANTHROPIC_BASE_URL，避免被全局 shell env 覆盖
 export const API_BASE = process.env.XHS_API_BASE
@@ -252,22 +253,44 @@ export async function callResponsesAPI(
   const temperature =
     opts?.temperature ?? Number(process.env.AI_TEMPERATURE ?? 0.85);
 
-  const res = await fetch(`${API_BASE}/responses`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: opts?.model || MODEL,
-      instructions,
-      input: [{ role: 'user', content: userMessage }],
-      reasoning: { effort: opts?.effort || REASONING_EFFORT },
-      temperature,
-      store: !DISABLE_STORAGE,
-    }),
+  // 2026-05-29 rev2.2 · retry/退避(429/503/5xx + 网络错误)· GigaCoder 偶发 503"no available account"韧性
+  const reqBody = JSON.stringify({
+    model: opts?.model || MODEL,
+    instructions,
+    input: [{ role: 'user', content: userMessage }],
+    reasoning: { effort: opts?.effort || REASONING_EFFORT },
+    temperature,
+    store: !DISABLE_STORAGE,
   });
+  const MAX_ATTEMPT = 3;
+  let res: Response | null = null;
+  for (let attempt = 0; attempt < MAX_ATTEMPT; attempt++) {
+    try {
+      res = await fetch(`${API_BASE}/responses`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${apiKey}`,
+        },
+        body: reqBody,
+      });
+    } catch (netErr) {
+      // 网络错误 · 退避重试
+      if (attempt < MAX_ATTEMPT - 1) {
+        await new Promise((r) => setTimeout(r, 500 * 2 ** attempt + Math.random() * 300));
+        continue;
+      }
+      throw netErr;
+    }
+    // 429 限流 / 5xx 服务端错误 → 指数退避重试;其他状态(含 4xx)直接出循环
+    if ((res.status === 429 || res.status >= 500) && attempt < MAX_ATTEMPT - 1) {
+      await new Promise((r) => setTimeout(r, 500 * 2 ** attempt + Math.random() * 300));
+      continue;
+    }
+    break;
+  }
 
+  if (!res) throw new Error('API 无响应(重试耗尽)');
   if (!res.ok) {
     const body = await res.text();
     throw new Error(`API 请求失败 (${res.status}): ${body}`);

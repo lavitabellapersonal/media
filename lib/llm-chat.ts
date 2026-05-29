@@ -38,15 +38,35 @@ export async function chatJSON<T = unknown>(opts: ChatJSONOpts): Promise<T> {
     response_format: { type: 'json_object' as const },
   };
 
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(body),
-  });
+  // 2026-05-29 rev2.2 · retry/退避(429/503/5xx + 网络错误)· GigaCoder 韧性
+  const reqBody = JSON.stringify(body);
+  const MAX_ATTEMPT = 3;
+  let res: Response | null = null;
+  for (let attempt = 0; attempt < MAX_ATTEMPT; attempt++) {
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: reqBody,
+      });
+    } catch (netErr) {
+      if (attempt < MAX_ATTEMPT - 1) {
+        await new Promise((r) => setTimeout(r, 500 * 2 ** attempt + Math.random() * 300));
+        continue;
+      }
+      throw netErr;
+    }
+    if ((res.status === 429 || res.status >= 500) && attempt < MAX_ATTEMPT - 1) {
+      await new Promise((r) => setTimeout(r, 500 * 2 ** attempt + Math.random() * 300));
+      continue;
+    }
+    break;
+  }
 
+  if (!res) throw new Error('chatJSON 无响应(重试耗尽)');
   if (!res.ok) {
     const text = await res.text();
     throw new Error(
