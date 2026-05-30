@@ -20,7 +20,9 @@ git fetch origin main
 git reset --hard origin/main
 
 echo "==> [2/6] npm ci（跳 puppeteer chrome 下载；不能 --omit=optional，否则 lightningcss linux binary 缺失）"
-PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true PUPPETEER_SKIP_DOWNLOAD=true npm ci
+echo "    ci 失败回退 install（容忍跨平台 / 跨 npm 版本的 lock 微差,如 vitest 带的 @emnapi）"
+PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true PUPPETEER_SKIP_DOWNLOAD=true npm ci \
+  || PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true PUPPETEER_SKIP_DOWNLOAD=true npm install --no-audit --no-fund
 
 echo "==> [3/6] prisma generate + migrate deploy"
 npx prisma generate
