@@ -6,6 +6,11 @@ import { trpc } from '@/lib/trpc';
 import { toast } from '@/lib/toast';
 import { XhsTrendsMiniPanel } from './XhsTrendsMiniPanel';
 
+// 2026-05-30 · 小红书热点面板暂时隐藏:Tavily 数据源只是「选题方向文章」不是实时热榜,
+//   官方实时热点(创作中心笔记灵感)对个人号抓取不稳定/有风险,暂不上。
+//   代码全保留(cron/agent tool/面板组件都没删)· 接入靠谱数据源后把这个改回 true 即恢复。
+const SHOW_XHS_TRENDS_PANEL: boolean = false;
+
 // v3: AgentStep 替代 v2 ChatMessage。type 是 string,常见值:
 // 'thought' | 'tool_call' | 'tool_result' | 'user_input' | 'assistant_text' | 'step_change' | 'error'
 interface StepItem {
@@ -442,13 +447,16 @@ export function ChatStream({
         </div>
       )}
 
-      {/* 📌 小红书热点面板(2026-05-15 v2 · 从 ChatPreview 移过来)· 选题阶段辅助 */}
-      <XhsTrendsMiniPanel
-        defaultOpen={false}
-        onSendToChat={(content) => {
-          sendM.mutate({ sessionId, content });
-        }}
-      />
+      {/* 📌 小红书热点面板(2026-05-15 v2 · 从 ChatPreview 移过来)· 选题阶段辅助
+          2026-05-30 · 暂时隐藏(SHOW_XHS_TRENDS_PANEL=false)· 待接入靠谱数据源再开 */}
+      {SHOW_XHS_TRENDS_PANEL && (
+        <XhsTrendsMiniPanel
+          defaultOpen={false}
+          onSendToChat={(content) => {
+            sendM.mutate({ sessionId, content });
+          }}
+        />
+      )}
 
       {/* 滚动区:充满 1fr 宽度,不再限到 768。气泡内部 max-width 控制视觉舒适度 */}
       <div
