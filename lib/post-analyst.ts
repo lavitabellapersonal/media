@@ -12,6 +12,8 @@
 //   6. cross_vertical  · 跨类目 → 跟近期账号 niche 不一致(需 niche 监控)
 //   7. low_save        · 收藏差 → save rate < 1%(图文)/ < 0.5%(视频)
 
+import { computeCES, CES_GRADE_THRESHOLDS } from './metrics';
+
 export type Verdict =
   | 'tag_mismatch'
   | 'hook_failed'
@@ -69,12 +71,7 @@ export function detectVerdicts(
   ctx: PostContextLite,
 ): VerdictResult[] {
   const out: VerdictResult[] = [];
-  const cesScore =
-    metrics.likes * 1 +
-    metrics.saves * 1 +
-    metrics.comments * 4 +
-    metrics.shares * 4 +
-    metrics.follows * 8;
+  const cesScore = computeCES(metrics);
   const ctr = metrics.coverCtr ?? (metrics.impressions > 0 ? metrics.views / metrics.impressions : 0);
   const interactRate =
     metrics.views > 0 ? (metrics.likes + metrics.saves + metrics.comments) / metrics.views : 0;
@@ -178,18 +175,8 @@ export function detectVerdicts(
   return out;
 }
 
-/**
- * CES 综合分 · 公式跟 v9 P1.7 一致
- */
-export function computeCES(metrics: MetricsLite): number {
-  return (
-    metrics.likes * 1 +
-    metrics.saves * 1 +
-    metrics.comments * 4 +
-    metrics.shares * 4 +
-    metrics.follows * 8
-  );
-}
+// CES 公式已统一到 lib/metrics(2026-05-30 合并)· re-export 兼容旧 import { computeCES } from '@/lib/post-analyst'
+export { computeCES };
 
 /**
  * CES 等级分级 · 跟 v9 一致
@@ -198,9 +185,9 @@ export function classifyCES(ces: number): {
   level: 'normal' | 'quality' | 'small_hit' | 'big_hit' | 'phenomenon';
   label: string;
 } {
-  if (ces >= 50000) return { level: 'phenomenon', label: '🔥 现象级' };
-  if (ces >= 10000) return { level: 'big_hit', label: '🌟 大爆款' };
-  if (ces >= 3000) return { level: 'small_hit', label: '✨ 小爆款' };
-  if (ces >= 500) return { level: 'quality', label: '✅ 优质' };
+  if (ces >= CES_GRADE_THRESHOLDS.phenomenal) return { level: 'phenomenon', label: '🔥 现象级' };
+  if (ces >= CES_GRADE_THRESHOLDS.big_hit) return { level: 'big_hit', label: '🌟 大爆款' };
+  if (ces >= CES_GRADE_THRESHOLDS.small_hit) return { level: 'small_hit', label: '✨ 小爆款' };
+  if (ces >= CES_GRADE_THRESHOLDS.good) return { level: 'quality', label: '✅ 优质' };
   return { level: 'normal', label: '📝 普通' };
 }

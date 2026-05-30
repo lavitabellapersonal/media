@@ -18,6 +18,8 @@
     "db:migrate:deploy": "prisma migrate deploy",
     "verify:banned": "tsx scripts/verify-banned.ts",
     "agent:dev": "tsx scripts/dev-run-agent.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "test:multiuser": "tsx scripts/test-multiuser.ts"
   },
   "dependencies": {
@@ -57,6 +59,7 @@
     "prisma": "^6.1.0",
     "tailwindcss": "^4",
     "tsx": "^4.19.2",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^4.1.7"
   }
 }
