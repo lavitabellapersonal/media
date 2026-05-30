@@ -129,7 +129,7 @@ export function XhsTrendsMiniPanel({
           <button
             onClick={() => triggerSyncM.mutate({ maxQueries: 6 })}
             disabled={triggerSyncM.isPending}
-            title="基于账号 niches 派生 6 个子词,并发 Tavily 抓取最新内容(15-30 秒)"
+            title="基于账号 niches 派生子词并发 Tavily 抓取(15-30 秒);没设 niches 则刷新全局每日 Top 20"
             style={{
               background: triggerSyncM.isPending ? '#f3f4f6' : '#ea580c',
               color: triggerSyncM.isPending ? '#9ca3af' : '#fff',
@@ -216,7 +216,7 @@ export function XhsTrendsMiniPanel({
           lineHeight: 1.6,
         }}
       >
-        💡 用法:**2026-05-17 v3** 后台每 2 天自动跑一次,你无需手动按。Agent 选题时会自动读这个缓存。
+        💡 用法:后台<strong>每天 09:00</strong> 自动抓「全局每日 Top 20」热点,你无需手动按。面板显示<strong>全局每日 Top 20 + 你粘贴的素材</strong>,Agent 选题时也会自动读。
         想立即刷新就点 <strong>🔄 一键扫最新</strong>。抓完点 <strong>💬 用这批出选题</strong> 把标题直接发给 agent。
       </div>
 
@@ -304,7 +304,7 @@ export function XhsTrendsMiniPanel({
                   hour: '2-digit',
                   minute: '2-digit',
                 })}{' '}
-                · {s.source === 'tavily' ? 'Tavily 抓取' : '用户粘贴'} ·{' '}
+                · {s.source === 'daily_global' ? '🌐 全局每日 Top' : s.source === 'tavily' ? 'Tavily 抓取' : '用户粘贴'} ·{' '}
                 {s.titleCount} 条 · query:{' '}
                 <span style={{ color: '#c2410c' }}>{s.query ?? '-'}</span>
               </summary>

@@ -823,33 +823,44 @@ export const agentChatRouter = createTRPCRouter({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      const { refreshXhsTrendsForAccount } = await import(
+      const { refreshXhsTrendsForAccount, refreshGlobalDailyXhsTrends } = await import(
         '@/lib/external-search/xhs-trends-refresh'
       );
+      // 2026-05-30 hotfix Y · niches 为空不再抛红错 · 退化成刷新「全局每日 Top 20」
+      //   (无需 niches · 跟 cron 同源 · 人人可用)· 有 niches 时维持 per-account Tavily
+      const account = await ctx.prisma.account.findUnique({
+        where: { id: ctx.accountId },
+        select: { niches: true },
+      });
+      const hasNiches = (account?.niches?.length ?? 0) > 0;
+      if (!hasNiches) {
+        const g = await refreshGlobalDailyXhsTrends(ctx.prisma, { topN: 20 });
+        return {
+          ok: g.ok,
+          scope: 'global' as const,
+          titleCount: g.titleCount,
+          queriesUsed: ['全局每日 Top 20'],
+          message: g.message,
+        };
+      }
       const result = await refreshXhsTrendsForAccount(ctx.prisma, {
         accountId: ctx.accountId,
         seedKeyword: input.seedKeyword,
         maxQueries: input.maxQueries,
         broadenLevel: input.broadenLevel ?? 0,
       });
-      if (!result.ok && result.message.includes('niches 为空')) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: '账号没设 niches,无法派生子词。请先去 /settings/accounts 配置',
-        });
-      }
       if (!result.ok && result.message.includes('派生子词失败')) {
         throw new TRPCError({
           code: 'INTERNAL_SERVER_ERROR',
           message: result.message,
         });
       }
-      return result;
+      return { ...result, scope: 'account' as const };
     }),
 
   /** 2026-05-17 v3 · 拿后台 cron 状态(UI 面板显示「⏰ 下次自动刷新于 X」) */
   getXhsTrendCronInfo: accountProcedure.query(() => {
-    const expr = process.env.XHS_TREND_REFRESH_CRON || '0 9 */2 * *';
+    const expr = process.env.XHS_TREND_REFRESH_CRON || '0 9 * * *';
     const enabled = process.env.XHS_TREND_REFRESH_ENABLED !== 'false';
     // 简单解析:估算下次 cron 触发时间(node-cron 表达式 m h d M w)
     // 仅支持 plan 默认 '0 9 */2 * *' / '0 9 * * *' / '0 H1,H2 * * *' 这几类常见模式
@@ -871,15 +882,21 @@ export const agentChatRouter = createTRPCRouter({
     )
     .query(async ({ ctx, input }) => {
       const since = new Date(Date.now() - input.days * 24 * 3600 * 1000);
+      // 2026-05-30 hotfix Y · 读「本账号私有」+「全局每日 daily_global」两路(照搬 agent tool listXhsTrendSnapshots)
+      //   之前只 where accountId=ctx.accountId,把 accountId=null 的全局每日快照漏掉 → 面板永远空
       const snaps = await ctx.prisma.xhsTrendSnapshot.findMany({
         where: {
-          accountId: ctx.accountId,
           capturedAt: { gte: since },
+          OR: [
+            { accountId: ctx.accountId },
+            { accountId: null, source: 'daily_global' },
+          ],
         },
         orderBy: { capturedAt: 'desc' },
         take: input.limit,
         select: {
           id: true,
+          accountId: true,
           source: true,
           titles: true,
           query: true,
@@ -893,6 +910,7 @@ export const agentChatRouter = createTRPCRouter({
         windowDays: input.days,
         snapshots: snaps.map((s) => ({
           id: s.id,
+          scope: s.accountId === null ? ('global' as const) : ('account' as const),
           source: s.source,
           query: s.query,
           capturedAt: s.capturedAt.toISOString(),
