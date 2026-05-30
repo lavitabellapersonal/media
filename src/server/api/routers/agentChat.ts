@@ -20,7 +20,7 @@ import { runAgent } from '@/src/agents/runner';
 import { ORCHESTRATOR_SYSTEM_PROMPT } from '@/src/agents/system-prompts';
 import { nextPostId } from '../../lib/post-id';
 import type { AgentCtx } from '@/src/agents/types';
-import { MessagePartSchema, messagePartsToText, messagePartsToModelContent, type MessagePart } from '@/src/agents/message-parts';
+import { MessagePartSchema, MAX_TOTAL_PARTS_BYTES, totalPartsBytes, messagePartsToText, messagePartsToModelContent, type MessagePart } from '@/src/agents/message-parts';
 import { detectBanned, getBannedDict } from '@/lib/banned-words';
 import { suggestBannedReplacements } from '@/lib/banned-suggest';
 import { criticDiagnose } from '@/src/server/lib/critic-diagnose';
@@ -62,6 +62,37 @@ async function getNextStepIndex(
     select: { index: true },
   });
   return (last?.index ?? -1) + 1;
+}
+
+/**
+ * 2026-05-30 · run 级锁:原子抢锁防同一 session 并发跑(用户连点双发 → trace 串/重复扣费)。
+ * 只有 status≠running 才能抢到并置 running;已 running 则抛 CONFLICT。
+ * 兜底:上一个 run 卡死(进程被杀没复位 status)超过单轮上限 → 强制接管。
+ */
+async function claimRunOrThrow(prisma: PrismaClient, sessionId: string): Promise<void> {
+  const claimed = await prisma.agentRun.updateMany({
+    where: { id: sessionId, status: { not: 'running' } },
+    data: { status: 'running', endedAt: null, pausedQuestion: Prisma.JsonNull, errorMsg: null },
+  });
+  if (claimed.count > 0) return;
+  const lastStep = await prisma.agentStep.findFirst({
+    where: { runId: sessionId },
+    orderBy: { index: 'desc' },
+    select: { createdAt: true },
+  });
+  const ageMs = lastStep ? Date.now() - new Date(lastStep.createdAt).getTime() : Infinity;
+  const STALE_MS = Number(process.env.AGENT_MAX_MS || 120_000) + 60_000;
+  if (ageMs < STALE_MS) {
+    throw new TRPCError({
+      code: 'CONFLICT',
+      message: '上一条还在处理中 · 请等它跑完再发(或刷新页面看进度)。',
+    });
+  }
+  // 卡死/超时 · 强制接管
+  await prisma.agentRun.update({
+    where: { id: sessionId },
+    data: { status: 'running', endedAt: null, pausedQuestion: Prisma.JsonNull, errorMsg: null },
+  });
 }
 
 /**
@@ -336,7 +367,13 @@ export const agentChatRouter = createTRPCRouter({
       z.object({
         sessionId: z.string(),
         content: z.string().max(8000).optional(),
-        parts: z.array(MessagePartSchema).max(20).optional(),
+        parts: z
+          .array(MessagePartSchema)
+          .max(20)
+          .refine((parts) => totalPartsBytes(parts) <= MAX_TOTAL_PARTS_BYTES, {
+            message: '附件总量超过 24MB 上限 · 请减少图片数量或先压缩',
+          })
+          .optional(),
       }).refine(
         (d) => (d.content && d.content.length > 0) || (d.parts && d.parts.length > 0),
         { message: '需要 content 或 parts 至少一个' },
@@ -349,6 +386,9 @@ export const agentChatRouter = createTRPCRouter({
         ctx.accountId,
         ctx.userId,
       );
+
+      // 2026-05-30 · run 级锁:防用户连点双发(两条消息并发跑同一 session)
+      await claimRunOrThrow(ctx.prisma, input.sessionId);
 
       // 拉历史 step(序列化成 priorMessages 喂给 LLM,让它知道之前的对话)
       const priorSteps = await ctx.prisma.agentStep.findMany({
@@ -399,15 +439,7 @@ export const agentChatRouter = createTRPCRouter({
         },
       });
 
-      await ctx.prisma.agentRun.update({
-        where: { id: input.sessionId },
-        data: {
-          status: 'running',
-          endedAt: null,
-          pausedQuestion: Prisma.JsonNull,
-          errorMsg: null,
-        },
-      });
+      // status 已在上面 run 级锁里原子置为 running(不再重复 update)
 
       let stepCounter = nextIndex + 1;
       const agentCtx: AgentCtx = {
@@ -715,6 +747,9 @@ export const agentChatRouter = createTRPCRouter({
       lines.push('全部改完后,请再跑一次 detectBannedInPost 确认没残留 block 违禁词,然后 askUserToConfirm(confirm_body) 让我看新版本。');
       const userMessage = lines.join('\n');
 
+      // 2026-05-30 · run 级锁:同 sendMessage,防「一键应用建议」被连点双发
+      await claimRunOrThrow(ctx.prisma, input.sessionId);
+
       // 拉历史 step + 序列化(跟 sendMessage 同套路)
       const priorSteps = await ctx.prisma.agentStep.findMany({
         where: { runId: input.sessionId },
@@ -743,15 +778,7 @@ export const agentChatRouter = createTRPCRouter({
         },
       });
 
-      await ctx.prisma.agentRun.update({
-        where: { id: input.sessionId },
-        data: {
-          status: 'running',
-          endedAt: null,
-          pausedQuestion: Prisma.JsonNull,
-          errorMsg: null,
-        },
-      });
+      // status 已在上面 run 级锁里原子置为 running(不再重复 update)
 
       let stepCounter = nextIndex + 1;
       const agentCtx: AgentCtx = {

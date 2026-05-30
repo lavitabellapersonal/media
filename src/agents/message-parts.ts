@@ -70,7 +70,25 @@ export const MessagePartSchema: z.ZodType<MessagePart> = z.discriminatedUnion('k
   }),
 ]);
 
-export const MessagePartsSchema = z.array(MessagePartSchema).min(1).max(20);
+/** 附件总量上限 · 防多图 base64 撑爆 tRPC body(单 part 已限 6MB,这里再限总和) */
+export const MAX_TOTAL_PARTS_BYTES = 24 * 1024 * 1024; // 24MB(base64 字符串总长度)
+
+/** 估算 parts 总字节(dataUrl 字符串长度 ≈ 传输字节;text 计 length) */
+export function totalPartsBytes(parts: MessagePart[]): number {
+  return parts.reduce((sum, p) => {
+    if ('dataUrl' in p) return sum + p.dataUrl.length;
+    if (p.kind === 'text') return sum + p.text.length;
+    return sum;
+  }, 0);
+}
+
+export const MessagePartsSchema = z
+  .array(MessagePartSchema)
+  .min(1)
+  .max(20)
+  .refine((parts) => totalPartsBytes(parts) <= MAX_TOTAL_PARTS_BYTES, {
+    message: '附件总量超过 24MB 上限 · 请减少图片数量或先压缩',
+  });
 
 // ============================================================
 // 转 AI SDK UserContent
