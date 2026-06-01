@@ -1,0 +1,28 @@
+# 个人版 CI · 每次 push / PR 跑 typecheck(不需要 Postgres · 保证 green)
+#
+# 团队版的阿里云 ECS 自动部署(deploy.yml)在个人版已移除:
+# 个人版主要本地使用 · 不做云端自动部署。
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci --ignore-scripts
+        env:
+          PUPPETEER_SKIP_CHROMIUM_DOWNLOAD: 'true'
+      - run: npx prisma generate
+      - name: Typecheck
+        run: npx tsc --noEmit
