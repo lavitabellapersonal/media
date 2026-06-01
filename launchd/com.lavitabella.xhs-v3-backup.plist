@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  每周自动备份 LaunchAgent 模板。__ROOT__ 是项目绝对路径占位符。
+  安装(把 __ROOT__ 替换成真实路径再放进 LaunchAgents):
+    ROOT=/Users/weiqi/xiaohongshu/system-v3
+    sed "s#__ROOT__#$ROOT#g" "$ROOT/launchd/com.lavitabella.xhs-v3-backup.plist" \
+      > ~/Library/LaunchAgents/com.lavitabella.xhs-v3-backup.plist
+    launchctl unload ~/Library/LaunchAgents/com.lavitabella.xhs-v3-backup.plist 2>/dev/null
+    launchctl load -w ~/Library/LaunchAgents/com.lavitabella.xhs-v3-backup.plist
+  手动触发一次:   launchctl start com.lavitabella.xhs-v3-backup
+  停用:           launchctl unload -w ~/Library/LaunchAgents/com.lavitabella.xhs-v3-backup.plist
+  注:依赖 gh 的 keychain token + 数据库在跑 → 在已登录会话下执行(每周日 04:00)。
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.lavitabella.xhs-v3-backup</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>__ROOT__/scripts/backup-to-github.sh</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>__ROOT__</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
+  </dict>
+
+  <!-- 每周日(Weekday=0) 04:00 -->
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Weekday</key><integer>0</integer>
+    <key>Hour</key><integer>4</integer>
+    <key>Minute</key><integer>0</integer>
+  </dict>
+
+  <key>RunAtLoad</key>
+  <false/>
+
+  <key>StandardOutPath</key>
+  <string>__ROOT__/backups/launchd-backup.log</string>
+  <key>StandardErrorPath</key>
+  <string>__ROOT__/backups/launchd-backup.log</string>
+</dict>
+</plist>

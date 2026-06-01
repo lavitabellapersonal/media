@@ -89,3 +89,51 @@ curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3003/        # 期望 
 `.github/workflows/ci.yml` —— 每次 push / PR 跑一遍 `tsc --noEmit` typecheck（不需要 Postgres，保证 green）。
 
 原团队版的 `deploy.yml`（阿里云 ECS 自动部署）**已在个人版移除**：个人版主要本地使用，不做云端部署。
+
+---
+
+## 备份
+
+把**数据库快照**备份进这个私有仓库（代码本来就在 git 里，会顺带推送未推的 commit）。
+
+| 内容 | 是否进 GitHub |
+|---|---|
+| 代码 | ✅（git push） |
+| 数据库 `xhs_v2`（pg_dump 纯 SQL → `db-backups/xhs_v2.sql`） | ✅（~1.7MB · 含所有笔记/账号/历史/指标） |
+| 媒体素材 `public/{video,image2,audio}` + `data/`（~174MB） | ❌ 太大 · 另行本地/移动硬盘备份（本地 `backups/` 已留最近 10 份 dump 轮转） |
+| `.env`（密钥） | ❌ **永不进 git** · 单独保管（如密码管理器） |
+
+### 手动备份
+
+```bash
+npm run backup          # = bash scripts/backup-to-github.sh
+```
+做的事：`pg_dump` → 写 `db-backups/xhs_v2.sql` → 只提交这一个文件（不卷入你未提交的改动）→ push。日志在 `backups/backup.log`。
+
+### 每周自动备份（launchd）
+
+已装一个 LaunchAgent：**每周日 04:00** 自动跑上面的脚本。
+
+```bash
+# 安装 / 重装（模板在 launchd/，把 __ROOT__ 替换成真实路径）
+ROOT=/Users/weiqi/xiaohongshu/system-v3
+sed "s#__ROOT__#$ROOT#g" "$ROOT/launchd/com.lavitabella.xhs-v3-backup.plist" \
+  > ~/Library/LaunchAgents/com.lavitabella.xhs-v3-backup.plist
+launchctl unload ~/Library/LaunchAgents/com.lavitabella.xhs-v3-backup.plist 2>/dev/null
+launchctl load -w ~/Library/LaunchAgents/com.lavitabella.xhs-v3-backup.plist
+
+launchctl start com.lavitabella.xhs-v3-backup   # 手动触发一次
+launchctl list | grep xhs-v3-backup             # 看状态(第二列是上次 exit code)
+launchctl unload -w ~/Library/LaunchAgents/com.lavitabella.xhs-v3-backup.plist   # 停用
+```
+launchd 跑的日志在 `backups/launchd-backup.log`。需要登录会话（脚本用 `gh` 的 keychain token 推送、且要本地 Postgres 在跑）。
+
+> 注：`pg_dump` 纯文本输出行序不完全稳定，所以基本每周都会产生一个 ~1.7MB 的 db 快照 commit。体量对私有仓库没问题；以后嫌历史大可改成 gzip 或单文件滚动。
+
+### 恢复
+
+```bash
+git pull                                          # 拉到最新 db 快照
+bash scripts/db-restore.sh db-backups/xhs_v2.sql  # drop+create+psql 导入（会二次确认）
+npx prisma generate && npm run dev
+```

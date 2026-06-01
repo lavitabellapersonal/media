@@ -12,6 +12,7 @@
     "db:create": "bash scripts/db-create.sh",
     "db:reset": "bash scripts/db-reset.sh",
     "db:backup": "bash scripts/db-backup.sh",
+    "backup": "bash scripts/backup-to-github.sh",
     "db:studio": "prisma studio",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
