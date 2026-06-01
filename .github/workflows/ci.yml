@@ -8,6 +8,9 @@ name: CI
 on:
   push:
     branches: [main]
+    # 只改 db 快照的备份 commit 不触发 typecheck(每周自动备份会改这里)
+    paths-ignore:
+      - 'db-backups/**'
   pull_request:
   workflow_dispatch:
 
