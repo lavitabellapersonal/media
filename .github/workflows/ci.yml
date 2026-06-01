@@ -20,7 +20,10 @@ jobs:
         with:
           node-version: '20'
           cache: 'npm'
-      - run: npm ci --ignore-scripts
+      # npm ci 严格校验 lock · 跨平台/跨 npm 版本会有 emnapi 等可选传递依赖的 lock 微差
+      # → 失败回退 npm install(容忍 lock 漂移 · 跟上游同一处理)
+      - name: Install deps
+        run: npm ci --ignore-scripts || npm install --ignore-scripts
         env:
           PUPPETEER_SKIP_CHROMIUM_DOWNLOAD: 'true'
       - run: npx prisma generate
