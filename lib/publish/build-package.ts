@@ -15,6 +15,7 @@
 import { promises as fs } from 'fs';
 import path from 'path';
 import type { CardData } from '@/lib/types';
+import { SKELETON_LABELS } from '@/lib/types'; // 2026-06-02 · 骨架英文值翻中文
 import { renderCard } from '@/lib/renderer';
 import type { ScenePlanItem } from '@/lib/image2/scene-prompts';
 import { isVideoContentForm, inferVideoType } from '@/lib/content-form-helpers';
@@ -88,8 +89,11 @@ export async function buildPackage(
   const imageFiles: string[] = [];
   let videoFile: string | null = null;
 
-  const writeText = async (name: string, content: string) => {
-    await fs.writeFile(path.join(outputDir, name), content, 'utf-8');
+  // 2026-06-02 · bom=true 给"纯阅读"文档(publish.md / publish-checklist.txt)前置 UTF-8 BOM,
+  //   保证任意编辑器正确识别编码、中文不乱码;粘贴源(body-with-tags.txt)/机器读文件(title/tags.txt)
+  //   不加 BOM,避免给剪贴板内容混入 BOM 字符
+  const writeText = async (name: string, content: string, bom = false) => {
+    await fs.writeFile(path.join(outputDir, name), (bom ? String.fromCharCode(0xfeff) : '') + content, 'utf-8');
     files.push(name);
   };
 
@@ -231,7 +235,7 @@ export async function buildPackage(
   if (post.info) {
     publishMdParts.push('', '---', '## 备注', '', post.info);
   }
-  await writeText('publish.md', publishMdParts.join('\n'));
+  await writeText('publish.md', publishMdParts.join('\n'), true); // bom · 纯阅读文档
 
   // body-with-tags.txt:正文 + 话题一体,直接粘小红书正文框
   const bodyWithTags =
@@ -254,6 +258,7 @@ export async function buildPackage(
       critic: post.critic,
       aigcLabeled: post.aigcLabeled,
     }),
+    true, // bom · 纯阅读文档
   );
 
   return { outputDir, files, imageFiles, videoFile, contentForm: post.contentForm };
@@ -322,7 +327,7 @@ function buildChecklist(opts: {
     '【建议发布时段】中午 12:00-13:30 或 晚 20:00-23:00',
     '',
     '【Meta】',
-    `  骨架: ${opts.skeleton ?? '(未指定)'}`,
+    `  骨架: ${opts.skeleton ? ((SKELETON_LABELS as Record<string, string>)[opts.skeleton] ?? opts.skeleton) : '(未指定)'}`,
     criticScore != null
       ? `  去 AI 味评分: ${criticScore}/100`
       : '  去 AI 味评分: (未诊断)',

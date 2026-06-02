@@ -8,6 +8,7 @@ import { trpc } from '@/lib/trpc';
 import { toast } from '@/lib/toast';
 import { CardCarousel } from '@/components/CardCarousel';
 import type { CardData, ThemeId } from '@/lib/types';
+import { SKELETON_LABELS } from '@/lib/types'; // 2026-06-02 · 骨架英文值翻中文显示
 import { THEME_LABELS, THEME_ORDER } from '@/lib/templates';
 // 2026-05-27 hotfix R · accountToBrand 改从 @/lib/brand 引(server-safe),
 // 避免 Next.js 16 RSC 在 SSR 阶段调 'use client' module 函数报错
@@ -704,7 +705,11 @@ function BriefView({ brief }: { brief: Record<string, unknown> }) {
           <div key={key} style={{ fontSize: 12, lineHeight: 1.55 }}>
             <span style={{ color: '#9ca3af', marginRight: 6 }}>{label}</span>
             <span style={{ color: '#374151' }}>
-              {typeof v === 'string' ? v : JSON.stringify(v)}
+              {key === 'skeleton' && typeof v === 'string'
+                ? ((SKELETON_LABELS as Record<string, string>)[v] ?? v)
+                : typeof v === 'string'
+                  ? v
+                  : JSON.stringify(v)}
             </span>
           </div>
         );
@@ -1333,6 +1338,7 @@ function PublishActions({ postId, contentForm }: { postId: string; contentForm: 
           `3. 跳转后右下角会出现「多步向导」panel · 按指引拖文件 / ⌘V 粘贴 / 选 AIGC\n\n` +
           `💡 这是「极简助手」模式 · 扩展不点小红书 DOM,只做剪贴板预备 + 路径引导`,
         'info',
+        { sticky: true }, // 2026-06-02 · 常驻,点「知道了」才关(防一闪而过看不清)
       );
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);

@@ -14,11 +14,16 @@ const STYLE: Record<ToastType, { bg: string; border: string; color: string; icon
   info: { bg: '#eff6ff', border: '#bfdbfe', color: '#1e40af', icon: 'ℹ️' },
 };
 
-export function toast(message: string, type: ToastType = 'info'): void {
+// opts.sticky=true · 常驻不自动消失,加「知道了 ✕」按钮,点击才关
+//   (2026-06-02 · 给"发布材料 3 步指引"这种重要多步提示用,防一闪而过看不清)
+export function toast(
+  message: string,
+  type: ToastType = 'info',
+  opts?: { sticky?: boolean },
+): void {
   if (typeof document === 'undefined') return; // SSR 安全
   const s = STYLE[type];
   const el = document.createElement('div');
-  el.textContent = `${s.icon} ${message}`;
   Object.assign(el.style, {
     position: 'fixed',
     top: '20px',
@@ -40,15 +45,45 @@ export function toast(message: string, type: ToastType = 'info'): void {
     transition: 'opacity 0.3s, transform 0.3s',
     opacity: '0',
   } as Partial<CSSStyleDeclaration>);
+
+  const dismiss = () => {
+    el.style.opacity = '0';
+    el.style.transform = 'translateX(-50%) translateY(-8px)';
+    setTimeout(() => el.remove(), 300);
+  };
+
+  if (opts?.sticky) {
+    const text = document.createElement('div');
+    text.textContent = `${s.icon} ${message}`;
+    el.appendChild(text);
+    const btn = document.createElement('button');
+    btn.textContent = '知道了 ✕';
+    Object.assign(btn.style, {
+      marginTop: '12px',
+      padding: '6px 16px',
+      background: '#ffffff',
+      border: `1px solid ${s.border}`,
+      borderRadius: '8px',
+      color: s.color,
+      fontSize: '13px',
+      fontWeight: '700',
+      cursor: 'pointer',
+      display: 'block',
+    } as Partial<CSSStyleDeclaration>);
+    btn.onclick = dismiss;
+    el.appendChild(btn);
+  } else {
+    el.textContent = `${s.icon} ${message}`;
+  }
+
   document.body.appendChild(el);
   requestAnimationFrame(() => {
     el.style.opacity = '1';
   });
-  // error/长提示停留久一点
-  const dwell = type === 'error' ? 5000 : 3200;
-  setTimeout(() => {
-    el.style.opacity = '0';
-    el.style.transform = 'translateX(-50%) translateY(-8px)';
-    setTimeout(() => el.remove(), 300);
-  }, dwell);
+
+  // sticky 不自动消失;其余 error/长提示停留久一点
+  if (!opts?.sticky) {
+    const dwell = type === 'error' ? 5000 : 3200;
+    setTimeout(dismiss, dwell);
+  }
 }
