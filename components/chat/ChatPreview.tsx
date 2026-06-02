@@ -94,6 +94,12 @@ function getScenePlanCount(raw: unknown): number {
 export function ChatPreview({ sessionId }: { sessionId: string }) {
   const utils = trpc.useUtils();
   const [zoomedCardIdx, setZoomedCardIdx] = useState<number | null>(null);
+  // 2026-06-02 信息架构重排:
+  //  - briefOpenOverride: 选题骨架折叠态。null = 跟随 stage 默认(选题阶段展开/出正文后折叠);
+  //    用户手动点过之后才固定为 true/false,避免和 stage 默认打架
+  //  - bodyExpanded: 正文块「展开全文/收起」(长正文默认折叠,不挤面板)
+  const [briefOpenOverride, setBriefOpenOverride] = useState<boolean | null>(null);
+  const [bodyExpanded, setBodyExpanded] = useState(false);
 
   const sessQ = trpc.agentChat.getSession.useQuery(
     { id: sessionId },
@@ -179,6 +185,10 @@ export function ChatPreview({ sessionId }: { sessionId: string }) {
           ? 'brief'
           : 'empty';
 
+  // 选题骨架折叠默认:选题/空阶段展开(此刻它是主角),出正文后折叠(正文成主角);
+  // 用户手动点过(briefOpenOverride 非 null)则尊重其选择
+  const briefOpen = briefOpenOverride ?? (stage === 'empty' || stage === 'brief');
+
   return (
     <BrandProvider brand={brand}>
     <aside style={paneStyle}>
@@ -243,6 +253,46 @@ export function ChatPreview({ sessionId }: { sessionId: string }) {
         {/* 注意:XhsTrendsMiniPanel 已经移到 ChatStream 顶部(2026-05-15 v2),
             因为它是"选题阶段辅助",跟对话流贴近;ChatPreview 只保留"作品预览"语义 */}
 
+        {/* 选题骨架 · 2026-06-02 信息架构重排:从面板最底部提到这里当主角
+            (选题阶段一眼可见,不再沉底);draft/done 默认折叠成可展开摘要,减轻"面板太长太杂" */}
+        {post.brief && typeof post.brief === 'object' && (
+          <div style={{ marginBottom: 16 }}>
+            <button
+              type="button"
+              onClick={() => setBriefOpenOverride(!briefOpen)}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                width: '100%',
+                background: 'none',
+                border: 'none',
+                padding: 0,
+                cursor: 'pointer',
+                fontSize: 11,
+                fontWeight: 700,
+                color: '#94a3b8',
+                textTransform: 'uppercase',
+                letterSpacing: 0.5,
+                marginBottom: briefOpen ? 6 : 0,
+              }}
+            >
+              <span
+                style={{
+                  fontSize: 9,
+                  display: 'inline-block',
+                  transition: 'transform .15s',
+                  transform: briefOpen ? 'rotate(90deg)' : 'none',
+                }}
+              >
+                ▶
+              </span>
+              选题骨架(主题/角度/受众/要点)
+            </button>
+            {briefOpen && <BriefView brief={post.brief as Record<string, unknown>} />}
+          </div>
+        )}
+
         {/* image_ai · ScenePlanner(Stage B) — 列分镜 + 逐张生 + 单张重生 */}
         {post.contentForm === 'image_ai' && (
           <Section label={`AI 演示图 · ${getScenePlanCount(post.scenePlan)} 个分镜`}>
@@ -258,22 +308,51 @@ export function ChatPreview({ sessionId }: { sessionId: string }) {
         {(post.body || stage === 'brief' || stage === 'draft' || stage === 'done') && (
           <Section label={`📄 正文 (${post.body?.length ?? 0} 字)`}>
             {post.body ? (
-              <div
-                style={{
-                  padding: '12px 14px',
-                  background: '#fafafa',
-                  borderRadius: 8,
-                  fontSize: 13.5,
-                  lineHeight: 1.75,
-                  color: '#1f2937',
-                  whiteSpace: 'pre-wrap',
-                  wordBreak: 'break-word',
-                  maxHeight: 560,
-                  overflow: 'auto',
-                  border: '1px solid #f3f4f6',
-                }}
-              >
-                {post.body}
+              <div>
+                {/* 2026-06-02 重样式:像"文档"一样排版(大字号/松行距/近白底),
+                    去掉原 maxHeight:560 嵌套小滚动窗;长正文默认折叠 + 渐隐 + 展开全文 */}
+                <div
+                  style={{
+                    padding: 16,
+                    background: '#ffffff',
+                    borderRadius: 10,
+                    fontSize: 14.5,
+                    lineHeight: 1.85,
+                    color: '#1f2937',
+                    whiteSpace: 'pre-wrap',
+                    wordBreak: 'break-word',
+                    border: '1px solid #eef0f2',
+                    ...(bodyExpanded || post.body.length <= 360
+                      ? {}
+                      : {
+                          maxHeight: 300,
+                          overflow: 'hidden',
+                          WebkitMaskImage:
+                            'linear-gradient(180deg, #000 72%, transparent)',
+                          maskImage: 'linear-gradient(180deg, #000 72%, transparent)',
+                        }),
+                  }}
+                >
+                  {post.body}
+                </div>
+                {post.body.length > 360 && (
+                  <button
+                    type="button"
+                    onClick={() => setBodyExpanded((v) => !v)}
+                    style={{
+                      marginTop: 6,
+                      background: 'none',
+                      border: 'none',
+                      color: '#3b82f6',
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      padding: '2px 0',
+                    }}
+                  >
+                    {bodyExpanded ? '▴ 收起' : '▾ 展开全文'}
+                  </button>
+                )}
               </div>
             ) : (
               <div style={emptyStyle}>未生成 — 选题确定后 agent 会写正文</div>
@@ -551,12 +630,7 @@ export function ChatPreview({ sessionId }: { sessionId: string }) {
 
         {/* 标签 Section 已挪到正文旁(L188),这里不再重复 */}
 
-        {/* 选题(brief)精简显示——topic / angle 等关键字段,不再显示原始 JSON */}
-        {post.brief && typeof post.brief === 'object' && (
-          <Section label="选题">
-            <BriefView brief={post.brief as Record<string, unknown>} />
-          </Section>
-        )}
+        {/* 选题(brief)已于 2026-06-02 上移到 NextStepHint 之后当主角(可折叠),此处不再重复 */}
 
         {/* ============================================
             发布物料 · 通用区(2026-05-13 从 image_cards 分支挪出)

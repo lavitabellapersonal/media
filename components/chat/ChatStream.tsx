@@ -717,15 +717,20 @@ function PausedQuestionView({
   onSelect: (text: string) => void;
   isPending: boolean;
 }) {
-  // confirm_content / confirm_publish 是"作品级"确认,需要看到内容
+  // 2026-06-02 · 正文也能在对话流里看:confirm_body(正文刚写完)/ confirm_content / confirm_publish
+  // 都展示作品快照,且正文支持「展开看全文」(默认折叠不刷屏)
+  const [bodyExpanded, setBodyExpanded] = useState(false);
+  const isBodyConfirm = q.kind === 'confirm_body';
   const isContentConfirm =
-    q.kind === 'confirm_content' || q.kind === 'confirm_publish';
+    isBodyConfirm || q.kind === 'confirm_content' || q.kind === 'confirm_publish';
   const showSnapshot = isContentConfirm && !!post;
   const cardsLen = Array.isArray(post?.cards) ? (post!.cards as unknown[]).length : 0;
   const criticScore = (post?.critic as { totalScore?: number } | null)?.totalScore;
   const bodyText = post?.body ?? '';
+  const COLLAPSE_AT = 160;
+  const bodyTooLong = bodyText.length > COLLAPSE_AT;
   const bodyPreview =
-    bodyText.length > 240 ? bodyText.slice(0, 240) + '…' : bodyText;
+    bodyExpanded || !bodyTooLong ? bodyText : bodyText.slice(0, COLLAPSE_AT) + '…';
 
   return (
     <div
@@ -782,7 +787,7 @@ function PausedQuestionView({
               letterSpacing: 0.3,
             }}
           >
-            📝 当前作品
+            {isBodyConfirm ? '📝 正文已生成 · 点开看全文' : '📝 当前作品'}
           </div>
           <div
             style={{
@@ -796,23 +801,43 @@ function PausedQuestionView({
             {post!.title || '(标题待填)'}
           </div>
           {bodyPreview && (
-            <div
-              style={{
-                fontSize: 13,
-                color: '#374151',
-                lineHeight: 1.65,
-                whiteSpace: 'pre-wrap',
-                wordBreak: 'break-word',
-                marginBottom: 8,
-                background: '#fafafa',
-                padding: '8px 10px',
-                borderRadius: 6,
-                maxHeight: 180,
-                overflow: 'auto',
-              }}
-            >
-              {bodyPreview}
-            </div>
+            <>
+              <div
+                style={{
+                  fontSize: 13.5,
+                  color: '#374151',
+                  lineHeight: 1.75,
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word',
+                  marginBottom: bodyTooLong ? 4 : 8,
+                  background: '#fafafa',
+                  padding: '10px 12px',
+                  borderRadius: 6,
+                  maxHeight: bodyExpanded ? 460 : undefined,
+                  overflow: bodyExpanded ? 'auto' : undefined,
+                }}
+              >
+                {bodyPreview}
+              </div>
+              {bodyTooLong && (
+                <button
+                  type="button"
+                  onClick={() => setBodyExpanded((v) => !v)}
+                  style={{
+                    marginBottom: 8,
+                    background: 'none',
+                    border: 'none',
+                    color: '#2563eb',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    padding: 0,
+                  }}
+                >
+                  {bodyExpanded ? '▴ 收起' : '▾ 展开看全文'}
+                </button>
+              )}
+            </>
           )}
           <div
             style={{
