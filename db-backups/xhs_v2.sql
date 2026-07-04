@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict NxqR2mDnVQgyQ9lD4yamVn30DK8z3OT7zCMqxiJFTyXPfGeaWcLviTAub25Kebb
+\restrict wzmfUmugCIvZVrROUZJ8cz81THUVC1zjwfS26cL77B1KYn0HjEVCkmFA4cpz2yI
 
 -- Dumped from database version 18.2 (Homebrew)
 -- Dumped by pg_dump version 18.2 (Homebrew)
@@ -3071,5 +3071,5 @@ ALTER TABLE ONLY public."XhsTrendSnapshot"
 -- PostgreSQL database dump complete
 --
 
-\unrestrict NxqR2mDnVQgyQ9lD4yamVn30DK8z3OT7zCMqxiJFTyXPfGeaWcLviTAub25Kebb
+\unrestrict wzmfUmugCIvZVrROUZJ8cz81THUVC1zjwfS26cL77B1KYn0HjEVCkmFA4cpz2yI
 
